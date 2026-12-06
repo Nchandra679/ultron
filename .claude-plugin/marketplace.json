@@ -1,0 +1,7 @@
+{
+  "name": "ultron",
+  "owner": { "name": "Nickeel Chandra" },
+  "plugins": [
+    { "name": "ultron", "source": "./", "description": "Personal agent harness" }
+  ]
+}

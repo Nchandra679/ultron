@@ -1,0 +1,12 @@
+---
+name: security
+description: Use before merging changes that touch auth, input handling, data, dependencies, infra, or secrets. Threat check and security review of the diff.
+---
+# Security review
+
+1. Scope: `git diff` plus any trust boundaries it touches.
+2. Check against OWASP-style risks: injection (SQL/command/template), XSS, authN/authZ and IDOR, SSRF, path traversal, insecure deserialization, CSRF, unsafe file upload, weak crypto, sensitive data in logs.
+3. Secrets: grep the diff and history for keys, tokens, passwords, private keys, `.env` contents.
+4. Dependencies: run available audit tools (`npm audit`, `pip-audit`, `cargo audit`, `govulncheck`, `trivy`). Flag new or unpinned deps.
+5. For new features, note the threat model in two lines: assets, attackers, mitigations.
+6. Report findings as BLOCKER / SHOULD FIX / NIT with file:line and a concrete fix. Do not report speculative issues as facts.

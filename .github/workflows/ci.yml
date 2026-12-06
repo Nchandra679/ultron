@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate JSON
+        run: |
+          for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do
+            jq . "$f" > /dev/null && echo "ok $f"
+          done
+
+      - name: Shell syntax and shellcheck
+        run: |
+          for f in scripts/*.sh install.sh; do bash -n "$f" && echo "ok $f"; done
+          shellcheck -S warning scripts/*.sh install.sh || true
+
+      - name: Skills, agents and commands have frontmatter
+        run: |
+          status=0
+          for f in skills/*/SKILL.md agents/*.md commands/*.md; do
+            head -1 "$f" | grep -q '^---$' || { echo "missing frontmatter: $f"; status=1; }
+            grep -q '^description:' "$f" || { echo "missing description: $f"; status=1; }
+          done
+          exit $status
+
+      - name: Require version bump when plugin content changes
+        if: github.event_name == 'pull_request'
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed=$(git diff --name-only "$base"...HEAD -- skills agents commands hooks scripts)
+          if [ -n "$changed" ]; then
+            old=$(git show "$base:.claude-plugin/plugin.json" | jq -r .version)
+            new=$(jq -r .version .claude-plugin/plugin.json)
+            if [ "$old" = "$new" ]; then
+              echo "Plugin content changed but version is still $new. Bump it in .claude-plugin/plugin.json and add a CHANGELOG entry."
+              echo "$changed"
+              exit 1
+            fi
+          fi
+          echo "version check ok"

@@ -33,6 +33,19 @@ Optional but recommended: the always-on rules (plugins can't ship rules):
 
 Requires `jq` for the hooks. Formatter hook uses prettier/ruff/gofmt if installed.
 
+## Updating
+    /plugin marketplace update ultron
+    /plugin update ultron@ultron
+
+Then restart Claude Code (plugins load at session start). Rules are not part of the plugin:
+`git pull` your clone and re-run `./install.sh` to refresh them. See CHANGELOG.md for what changed.
+Local edits inside the installed plugin copy are overwritten on update; fork the repo to customize.
+
+## Contributing / releasing
+Any change to skills, agents, commands, hooks, or scripts must bump `version` in
+`.claude-plugin/plugin.json` and add a CHANGELOG entry. CI enforces the bump on pull requests.
+Tag releases as `v<version>`.
+
 ## Per-repo setup
 Copy `templates/project.md` to `.ultron/project.md` and fill in build/test/deploy commands.
 Artifacts are written to `.ultron/` (requirements, adr, postmortems, runbooks, memory.md, debt.md).

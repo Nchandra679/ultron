@@ -21,8 +21,11 @@ jobs:
 
       - name: Shell syntax and shellcheck
         run: |
-          for f in scripts/*.sh install.sh; do bash -n "$f" && echo "ok $f"; done
-          shellcheck -S warning scripts/*.sh install.sh || true
+          for f in scripts/*.sh tests/*.sh install.sh; do bash -n "$f" && echo "ok $f"; done
+          shellcheck -S warning scripts/*.sh tests/*.sh install.sh
+
+      - name: Hook tests
+        run: bash tests/run.sh
 
       - name: Skills, agents and commands have frontmatter
         run: |
@@ -37,13 +40,17 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           base="origin/${{ github.base_ref }}"
-          changed=$(git diff --name-only "$base"...HEAD -- skills agents commands hooks scripts)
+          changed=$(git diff --name-only "$base"...HEAD -- skills agents commands hooks scripts rules templates)
           if [ -n "$changed" ]; then
             old=$(git show "$base:.claude-plugin/plugin.json" | jq -r .version)
             new=$(jq -r .version .claude-plugin/plugin.json)
             if [ "$old" = "$new" ]; then
               echo "Plugin content changed but version is still $new. Bump it in .claude-plugin/plugin.json and add a CHANGELOG entry."
               echo "$changed"
+              exit 1
+            fi
+            if ! git diff --name-only "$base"...HEAD -- CHANGELOG.md | grep -q .; then
+              echo "Plugin content changed but CHANGELOG.md was not updated."
               exit 1
             fi
           fi

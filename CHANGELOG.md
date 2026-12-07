@@ -5,9 +5,27 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
+- `tests/`: plain-bash test suite (`bash tests/run.sh`) for guard-bash, secret-scan and post-edit, driven by
+  `tests/guard-bash.cases` (one allow/block case per line).
+- secret-scan runs before Write/Edit/MultiEdit (the secret never reaches disk) as well as after. New patterns:
+  GitHub fine-grained and other token types, Google API keys, Stripe live keys, JWTs, Azure account keys, and
+  `password`/`secret`/`token`/`api_key` assigned a long quoted literal. Placeholders and env lookups are ignored.
 - CI workflow: validates JSON, shell syntax, and requires a version bump when plugin content changes.
 - This changelog and an "Updating" section in the README.
+
+### Changed
+- guard-bash now splits the command into segments and words (honouring quotes, heredocs, comments, `bash -c`
+  and `eval`) instead of grepping the raw text. Quoted or echoed mentions no longer trigger it. It now also blocks
+  `rm -fr`/`rm -r -f`/`rm -rf -- ~`, force pushes with the flag anywhere (including `--force-with-lease` and `+ref`),
+  pushes to main/master via refspecs (`HEAD:main`), `git push` with no refspec while on main/master,
+  `git push --mirror`/`--all`, `terraform apply -destroy`, `tofu destroy`, `dropdb`, and DROP statements given to
+  psql/mysql/sqlite3.
+- secret-scan now also scans markdown for provider keys (assignments are still ignored there).
+- CI: shellcheck failures now fail the build, hook tests run, and `rules/` and `templates/` count as plugin content.
+  A version bump now also requires a CHANGELOG.md change.
 
 ## [0.2.0]
 

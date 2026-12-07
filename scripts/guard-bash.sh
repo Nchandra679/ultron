@@ -34,7 +34,7 @@ GIT_CTX_DIR=$cwd
 resolve_dir() {
   case "$2" in
     /*) printf '%s' "$2" ;;
-    '~' | '~/'*) printf '%s' "$HOME${2#\~}" ;;
+    \~ | \~/*) printf '%s' "$HOME${2#\~}" ;;
     *) printf '%s/%s' "$1" "$2" ;;
   esac
 }

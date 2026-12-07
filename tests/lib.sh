@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tiny test helpers. Source this file from a *.test.sh script.
+# shellcheck disable=SC2034 # used by the scripts that source this file
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0
 FAIL=0

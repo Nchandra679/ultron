@@ -164,3 +164,26 @@ allow	curl https://x.example -o f
 allow	curl https://x.example | jq .
 allow	curl https://x.example | tee out
 allow	wget https://x.example/file.tgz
+
+# --- bypass regressions: shells fed by heredoc/herestring, substitutions in double quotes ---
+block	bash <<EOF<NL>rm -rf /<NL>EOF
+block	cat <<EOF | bash<NL>git push -f<NL>EOF
+block	sh <<< "rm -rf /"
+block	bash <<< "git push --force"
+block	echo $((1<<2))<NL>rm -rf /
+block	echo "$(git push -f)"
+block	echo "$(rm -rf /)"
+block	git commit -m "$(git push --force)"
+block	echo "`rm -rf ~`"
+block	echo "a $(echo "b" | sh -c "rm -rf /")"
+allow	echo "$(date)" > f
+allow	echo "$(echo "hi; rm -rf /")"
+allow	cat <<< "rm -rf /"
+allow	cat <<EOF<NL>rm -rf /<NL>EOF
+
+# --- HEAD / @ mean the current branch ---
+block@main	git push origin HEAD
+block@main	git push origin @
+block@main	git push -u origin HEAD
+allow	git push origin HEAD
+allow@main	git push origin HEAD:feature

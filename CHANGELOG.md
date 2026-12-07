@@ -23,6 +23,10 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
   pushes to main/master via refspecs (`HEAD:main`), `git push` with no refspec while on main/master,
   `git push --mirror`/`--all`, `terraform apply -destroy`, `tofu destroy`, `dropdb`, and DROP statements given to
   psql/mysql/sqlite3.
+- guard-bash also analyzes heredoc bodies and herestrings fed to a shell (`bash <<EOF`, `cat <<EOF | bash`,
+  `sh <<< "..."`), no longer drops the rest of a command after a non-heredoc `<<` (e.g. `$((1<<2))`), runs
+  `$(...)`/backticks inside double quotes through the same checks, treats `HEAD`/`@` as the current branch,
+  and resolves that branch from `git -C <dir>` and `cd <dir>` instead of only the hook's cwd.
 - secret-scan now also scans markdown for provider keys (assignments are still ignored there).
 - CI: shellcheck failures now fail the build, hook tests run, and `rules/` and `templates/` count as plugin content.
   A version bump now also requires a CHANGELOG.md change.

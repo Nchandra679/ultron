@@ -25,26 +25,55 @@ block() {
   exit 2
 }
 
+# Directory the command would run in: starts at the hook's cwd and follows `cd`/`pushd` words.
+GUARD_CWD=$cwd
+# Directory of the git command being checked (GUARD_CWD plus any `git -C <dir>`).
+GIT_CTX_DIR=$cwd
+
+# resolve_dir <base> <path>
+resolve_dir() {
+  case "$2" in
+    /*) printf '%s' "$2" ;;
+    '~' | '~/'*) printf '%s' "$HOME${2#\~}" ;;
+    *) printf '%s/%s' "$1" "$2" ;;
+  esac
+}
+
+# current_branch [dir]  (defaults to GIT_CTX_DIR)
 current_branch() {
+  local dir=${1:-$GIT_CTX_DIR}
   if [ -n "${ULTRON_GUARD_BRANCH+x}" ]; then
     printf '%s' "$ULTRON_GUARD_BRANCH"
-  elif [ -n "$cwd" ]; then
-    git -C "$cwd" symbolic-ref --short -q HEAD 2>/dev/null
+  elif [ -n "$dir" ]; then
+    git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null
   fi
 }
 
 # Is this refspec/branch name main or master (any of main, +main, x:main, refs/heads/main)?
+# HEAD and @ in the destination position mean the current branch.
 is_protected_ref() {
   local r=${1##*:}
   r=${r#+}
   r=${r#refs/heads/}
-  case "$r" in main | master) return 0 ;; esac
+  case "$r" in
+    main | master) return 0 ;;
+    HEAD | @) r=$(current_branch); case "$r" in main | master) return 0 ;; esac ;;
+  esac
   return 1
+}
+
+# Analyze a nested command string without letting its `cd` leak into the caller.
+analyze_sub() {
+  local saved=$GUARD_CWD
+  analyze "$1" "$2"
+  GUARD_CWD=$saved
 }
 
 is_dangerous_rm_target() {
   local t=$1
   while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do t=${t%/}; done
+  # The quoted ~ and $HOME are literal: the guard sees the command text before the shell expands it.
+  # shellcheck disable=SC2088
   case "$t" in
     / | '/*' | '~' | '~/*' | '$HOME' | '$HOME/*' | '${HOME}' | '${HOME}/*' | .. | ../*) return 0 ;;
     /bin | /boot | /dev | /etc | /lib | /opt | /sbin | /usr | /var | /System | /Library | \
@@ -115,9 +144,14 @@ check_git_push() {
 check_git() {
   local j=0 n=$# sub=''
   local -a args=("$@")
+  GIT_CTX_DIR=$GUARD_CWD
   while [ $j -lt $n ]; do
     case "${args[$j]}" in
-      -C | -c | --git-dir | --work-tree | --namespace | --exec-path) j=$((j + 2)) ;;
+      -C)
+        [ $((j + 1)) -lt $n ] && GIT_CTX_DIR=$(resolve_dir "$GIT_CTX_DIR" "${args[$((j + 1))]}")
+        j=$((j + 2))
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --exec-path) j=$((j + 2)) ;;
       -*) j=$((j + 1)) ;;
       *) sub=${args[$j]}; break ;;
     esac
@@ -188,6 +222,15 @@ check_segment() {
   case "$name" in
     rm) check_rm "${args[@]}" ;;
     git) check_git "${args[@]}" ;;
+    cd | pushd)
+      local target
+      target=$(first_nonflag "${args[@]}")
+      case "$target" in
+        '') ;;
+        -) ;;
+        *) GUARD_CWD=$(resolve_dir "$GUARD_CWD" "$target") ;;
+      esac
+      ;;
     terraform | tofu | terragrunt)
       local tsub a
       tsub=$(first_nonflag "${args[@]}")
@@ -229,8 +272,14 @@ check_segment() {
       if [ -n "$script" ]; then
         printf '%s' "$script" | grep -Eq '(\$\(|`)[[:space:]]*(curl|wget)' \
           && block "running downloaded code via $name -c"
-        [ "$depth" -lt 3 ] && analyze "$script" $((depth + 1))
+        [ "$depth" -lt 3 ] && analyze_sub "$script" $((depth + 1))
       fi
+      # herestring fed to the shell: bash <<< "rm -rf /"
+      k=0
+      while [ $((k + 1)) -lt "$an" ]; do
+        [ "${args[$k]}" = '<<<' ] && [ "$depth" -lt 3 ] && analyze_sub "${args[$((k + 1))]}" $((depth + 1))
+        k=$((k + 1))
+      done
       ;;
     eval)
       [ "$depth" -lt 3 ] && analyze "${args[*]}" $((depth + 1))
@@ -263,18 +312,72 @@ analyze() {
     prev_sep=$1
     words=()
   }
+  # Skip heredoc bodies (they are data) unless the receiving command is a shell, in which
+  # case the body is analyzed as commands. A body with no terminating delimiter is not
+  # skipped (e.g. the `<<` in $((1<<2)) is not a heredoc), so nothing after it goes unchecked.
   skip_heredocs() {
-    local d rest line stripped
+    local d rest line stripped body found start to_shell=0
+    case "$prev_cmd" in sh | bash | zsh | dash | ksh) to_shell=1 ;; esac
     for d in "${delims[@]}"; do
+      start=$i
+      body=''
+      found=0
       while [ $((i + 1)) -lt "$n" ]; do
         rest=${s:$((i + 1))}
         line=${rest%%$'\n'*}
         i=$((i + ${#line} + 1))
         stripped=${line#"${line%%[!$'\t']*}"}
-        [ "$stripped" = "$d" ] && break
+        if [ "$stripped" = "$d" ]; then found=1; break; fi
+        body+=$line$'\n'
       done
+      if [ $found -eq 0 ]; then
+        i=$start
+        break
+      fi
+      [ $to_shell -eq 1 ] && [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
     done
     delims=()
+  }
+
+  # Run the text of a $(...) or `...` found inside double quotes (the shell still executes it).
+  # Sets SUBST_END to the index of the closing character, or n when there is none.
+  analyze_dq_subst() {
+    local open=$1 p ch qq='' dp=1 body
+    SUBST_END=$n
+    if [ "$open" = '`' ]; then
+      p=$((i + 1))
+      while [ $p -lt "$n" ]; do
+        ch=${s:$p:1}
+        if [ "$ch" = '\' ]; then p=$((p + 2)); continue; fi
+        if [ "$ch" = '`' ]; then SUBST_END=$p; break; fi
+        p=$((p + 1))
+      done
+      body=${s:$((i + 1)):$((SUBST_END - i - 1))}
+    else
+      p=$((i + 2))
+      while [ $p -lt "$n" ]; do
+        ch=${s:$p:1}
+        if [ "$qq" = "'" ]; then
+          [ "$ch" = "'" ] && qq=''
+        elif [ "$qq" = '"' ]; then
+          if [ "$ch" = '\' ]; then p=$((p + 1)); elif [ "$ch" = '"' ]; then qq=''; fi
+        else
+          case "$ch" in
+            '\') p=$((p + 1)) ;;
+            "'") qq="'" ;;
+            '"') qq='"' ;;
+            '(') dp=$((dp + 1)) ;;
+            ')')
+              dp=$((dp - 1))
+              if [ $dp -eq 0 ]; then SUBST_END=$p; break; fi
+              ;;
+          esac
+        fi
+        p=$((p + 1))
+      done
+      body=${s:$((i + 2)):$((SUBST_END - i - 2))}
+    fi
+    [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
   }
 
   while [ $i -lt "$n" ]; do
@@ -288,6 +391,20 @@ analyze() {
         '\')
           i=$((i + 1))
           [ "${s:$i:1}" != $'\n' ] && cur+="${s:$i:1}"
+          ;;
+        '$')
+          if [ "$nx" = '(' ]; then
+            analyze_dq_subst '('
+            cur+=${s:$i:$((SUBST_END - i + 1))}
+            i=$SUBST_END
+          else
+            cur+=$c
+          fi
+          ;;
+        '`')
+          analyze_dq_subst '`'
+          cur+=${s:$i:$((SUBST_END - i + 1))}
+          i=$SUBST_END
           ;;
         *) cur+=$c ;;
       esac
@@ -325,7 +442,12 @@ analyze() {
           fi
           ;;
         '<')
-          if [ "$nx" = '<' ] && [ "${s:$((i + 2)):1}" != '<' ]; then
+          if [ "$nx" = '<' ] && [ "${s:$((i + 2)):1}" = '<' ]; then
+            # herestring: keep a marker word so a shell receiving it can be checked
+            flush_word
+            words+=('<<<')
+            i=$((i + 2))
+          elif [ "$nx" = '<' ]; then
             # heredoc: read the delimiter word, remember it, skip the body at the next newline
             local j=$((i + 2)) d=''
             [ "${s:$j:1}" = '-' ] && j=$((j + 1))

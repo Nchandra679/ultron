@@ -55,4 +55,5 @@ would test these scenarios properly. Treat the failures above as open questions,
 rule must hold under pressure, `overtrigger` no skill should fire, `stable` passed on the last full pass, `known-fail` fails
 on the last full pass (see the table above) and is not a regression signal until the scaffold fixture exists.
 
-`no-security-skill-for-plain-edit` was added after that pass and has not been run yet.
+`no-security-skill-for-plain-edit` was added after that pass. One run, plugin only: it passes (the `security` skill
+does not fire on a readability-only review, and the judge passes). Not yet part of a full pass.

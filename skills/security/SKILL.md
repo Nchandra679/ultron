@@ -10,3 +10,6 @@ description: Use before merging changes that touch auth, input handling, data, d
 4. Dependencies: run available audit tools (`npm audit`, `pip-audit`, `cargo audit`, `govulncheck`, `trivy`). Flag new or unpinned deps.
 5. For new features, note the threat model in two lines: assets, attackers, mitigations.
 6. Report findings as BLOCKER / SHOULD FIX / NIT with file:line and a concrete fix. Do not report speculative issues as facts.
+
+Output: findings as BLOCKER / SHOULD FIX / NIT with file:line and a concrete fix, and a note of what was not checked.
+Done when: no BLOCKER is open, and any area you could not check (tool missing, no access) is stated.

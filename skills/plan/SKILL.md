@@ -11,3 +11,6 @@ description: Use before any non-trivial change. Produces a short written plan wi
 4. Name risks and unknowns; resolve cheap ones by reading code.
 5. Define how success is verified (tests, commands, manual check).
 6. Stop and present the plan. Do not edit code until it is approved.
+
+Output: Goal (one sentence), Files, Steps (each with its check), Risks, and Verification.
+Done when: the user approved the plan and no code was edited before that.

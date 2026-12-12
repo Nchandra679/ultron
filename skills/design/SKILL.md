@@ -7,6 +7,12 @@ description: Use for changes that affect architecture, data models, APIs, or hav
 1. Read the requirements (`.ultron/requirements/`) and the relevant code. Cite files inspected.
 2. Propose 2-3 approaches. For each: how it works, tradeoffs, risk, effort.
 3. Recommend one and say why.
-4. Cover: data model, interfaces/APIs, failure modes, security and privacy, migration/rollback, observability, test strategy.
-5. Record the decision in `.ultron/adr/NNNN-<slug>.md`: Context, Decision, Alternatives, Consequences.
-6. Stop for approval. Then use `plan` to break it into steps.
+4. Cover: data model, interfaces/APIs, failure modes, security and privacy, migration/rollback, observability, test strategy. Say "n/a" for any that do not apply, don't skip silently.
+5. Record the decision in `.ultron/adr/NNNN-<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md`.
+   - `NNNN` is the highest existing number in `.ultron/adr/` plus one, zero-padded to four digits (`0001` if none).
+   - Set `status: proposed`; set `related` to the requirements file. Add the ADR to that file's `related` too.
+   - To change an earlier decision, write a new ADR and mark the old one `superseded by NNNN`. Do not edit history.
+6. Stop for approval. On approval set `status: accepted`. Then use `plan` to break it into steps.
+
+Output: the ADR file plus a short comparison of the approaches considered.
+Done when: the ADR has a recommended decision with alternatives and consequences filled in, and the user has approved or rejected it.

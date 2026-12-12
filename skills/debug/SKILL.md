@@ -11,3 +11,6 @@ description: Use for bugs, failing tests, errors, or unexpected behavior. Reprod
 5. Write a failing regression test first (see `tdd`), then the minimal fix.
 6. Run the relevant suite. Remove debug code.
 7. Note the cause and lesson via `remember` if it is reusable.
+
+Output: the root cause (one sentence plus evidence), the regression test, and the fix.
+Done when: the regression test failed before the fix and passes after, the relevant suite is green, and debug code is removed.

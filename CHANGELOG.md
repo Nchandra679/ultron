@@ -5,6 +5,20 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.4.0]
+
+### Added
+- `/ultron:init` and the `init` skill: detect build/test/lint/deploy commands, confirm them with the user, and write `.ultron/project.md`.
+- SessionStart hook (`scripts/session-start.sh`) that loads `.ultron/project.md` into every session, or suggests `/ultron:init` when it is missing.
+- Artifact templates: `requirements`, `adr`, `postmortem`, `runbook` (with `status`/`date`/`related` front matter and naming rules), plus `debt` and `memory`.
+- Every skill now ends with `Output:` and `Done when:` lines.
+- `tests/session-start.test.sh` and `tests/plugin-structure.test.sh` (frontmatter, README/command sync, template references, hook scripts, changelog entry).
+
+### Changed
+- `discover`, `design`, `incident`, `maintain` and `remember` use the templates; `design` numbers ADRs and supersedes instead of editing; `remember` entries are dated and deduplicated.
+- `/ultron:ship` re-verifies after fixes and stops after two fix-and-review rounds if a BLOCKER remains.
+- `/ultron:lifecycle` starts at `init`. `templates/project.md` now uses empty fields with hints in comments.
+
 ## [0.3.0]
 
 ### Added

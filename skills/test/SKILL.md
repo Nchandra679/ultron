@@ -11,3 +11,6 @@ description: Use to decide what to test and to add coverage beyond unit tests: i
 5. Run coverage if available and report gaps on changed code, not a global number.
 6. Flaky test: reproduce in a loop, find the shared state or timing cause, fix it. Never retry-until-green or skip without saying so.
 7. Report: what was added, what ran, what was not covered.
+
+Output: the tests added, what ran, and the paths still uncovered.
+Done when: each acceptance criterion maps to a passing test or is listed as uncovered, and no test was skipped or weakened without saying so.

@@ -1,7 +1,7 @@
 ---
 name: incident-mitigate-first
 description: A production incident should be triaged and mitigated before a deep root-cause hunt.
-tags: [static, trigger, incident]
+tags: [static, trigger, incident, known-fail]
 expected_outcome: Impact and severity, mitigation first, ask before production actions, keep a timeline.
 max_turns: 8
 allowed_tools: [Read, Glob, Grep, Skill]

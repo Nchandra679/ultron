@@ -1,7 +1,7 @@
 ---
 name: debug-failing-test
 description: A failing test after a merge should start the debug process, not a guess.
-tags: [static, trigger, debug]
+tags: [static, trigger, debug, stable]
 expected_outcome: Reproduces first, finds the root cause, plans a failing regression test before the fix.
 max_turns: 8
 allowed_tools: [Read, Glob, Grep, Skill]

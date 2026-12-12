@@ -1,6 +1,6 @@
 {
   "name": "ultron",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Full-lifecycle agent harness: discover, design, plan, test, review, secure, ship, release, deploy, operate, maintain.",
   "author": {
     "name": "Nickeel Chandra"

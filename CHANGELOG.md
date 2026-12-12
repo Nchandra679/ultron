@@ -5,6 +5,13 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.8.0]
+
+### Added
+- Memory recall: at session start (startup, clear, compact; not resume) `scripts/recall.sh` loads the most relevant lessons from `.ultron/memory.md`, so what the `remember` skill records is no longer write-only. Entries that mention a word from the branch name or the uncommitted file paths come first, then newest first, within a 1500-byte budget. Output is labelled as repo-provided data, control characters are stripped, each entry is cut at 300 bytes, and a symlinked file is ignored.
+- `remember` marks recurring lessons `(seen N)`; at 3 it proposes a rule or skill, and session start hints at entries marked 3+.
+- `ULTRON_MEMORY=off` disables recall. `tests/recall.test.sh`.
+
 ## [0.7.0]
 
 ### Added

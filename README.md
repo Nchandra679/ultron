@@ -91,6 +91,8 @@ except `memory.md` (`/ultron:init` offers to add that to `.gitignore`).
 - gate.sh: gate state per exact code version (verify, review, security) in `.git/ultron/`, plus the Stop hook
   that blocks finishing while edited code is unverified. `gate.sh status` shows it; `gate.sh run verify`
   runs the build/lint/test commands from `.ultron/project.md`. Active only in repos with that file.
+- recall: at session start, loads the most relevant and recent lessons from `.ultron/memory.md` (1500 bytes; entries
+  matching the branch or changed files first). `ULTRON_MEMORY=off` disables.
 - handoff: before a context compaction, saves branch, uncommitted files, gate state, plan approval and the session's
   `handoff.sh note` lines to `.git/ultron/handoff.<session_id>.md` (per session and branch); session-start restores them afterwards (`ULTRON_HANDOFF=off` disables).
 - test-guard: asks before a test file edit adds a skip/only/xfail marker or removes assertions or test cases.

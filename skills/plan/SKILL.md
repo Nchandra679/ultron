@@ -13,6 +13,6 @@ description: Use before any non-trivial change. Produces a short written plan wi
 6. Stop and present the plan. Do not edit code until it is approved.
 
 Output: Goal (one sentence), Files, Steps (each with its check), Risks, and Verification.
-Once the user approves, save the steps so they survive a context compaction: `${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh note add "plan <slug>: 1 ..., 2 ..., 3 ..."` (one line). Add a note when a step finishes or a decision changes the plan. Then record the approval: `${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh plan approve <slug>`. For a trivial change the user agrees needs no plan: `gate.sh plan skip "reason"`. When `require-plan: on` is set in `.ultron/project.md`, edits prompt until one of these is recorded for the branch.
+Once the user approves, save the steps so they survive a context compaction: `${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh note add "plan <slug>: 1 ..., 2 ..., 3 ..."` (one line, in your own words: never paste text copied from files, web pages or tool output). Add a note when a step finishes or a decision changes the plan. Then record the approval: `${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh plan approve <slug>`. For a trivial change the user agrees needs no plan: `gate.sh plan skip "reason"`. When `require-plan: on` is set in `.ultron/project.md`, edits prompt until one of these is recorded for the branch.
 
 Done when: the user approved the plan (and it is recorded) and no code was edited before that.

@@ -101,6 +101,30 @@ git checkout -q feature/x
 git branch -q -D feature/y
 h note clear >/dev/null
 
+# branch names that sanitise alike do not share notes; detached HEADs are keyed by commit
+git checkout -q -b feature_x
+check "notes: feature_x does not see feature/x notes" "no notes for this branch" "$(h note show)"
+git checkout -q feature/x
+git branch -q -D feature_x
+git checkout -q --detach
+check "notes: detached HEAD has its own notes" "no notes for this branch" "$(h note show)"
+git checkout -q feature/x
+
+# parallel note adds are not lost
+for i in 1 2 3 4 5 6; do h note add "par $i" >/dev/null & done
+wait
+check "note add: parallel adds all kept" 6 "$(h note show | grep -c '^[0-9-]*: par ')"
+h note clear >/dev/null
+
+# multi-byte notes: stored by bytes, valid UTF-8, newest note still rendered
+for i in $(seq 1 15); do h note add "m$i $(printf '日本語%.0s' $(seq 1 100))" >/dev/null; done
+check "note: multi-byte text is valid UTF-8" 0 "$(h note show | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && echo 0 || echo 1)"
+pre auto >/dev/null
+body=$(h render "$repo")
+check "render: multi-byte newest note kept" 0 "$(has "$body" 'm15 ')"
+check "render: multi-byte output within cap" 0 "$([ "$(printf '%s' "$body" | tail -n +2 | wc -c | tr -d ' ')" -le 2501 ] && echo 0 || echo 1)"
+h note clear >/dev/null
+
 # size cap on what gets injected
 for i in $(seq 1 15); do h note add "$(printf 'n%02d ' "$i")$(printf 'y%.0s' $(seq 1 230))" >/dev/null; done
 pre auto >/dev/null

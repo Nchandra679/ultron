@@ -21,7 +21,8 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 - Stop gate now also tracks MultiEdit edits.
 - `gate.sh run verify` needs the user's approval (`gate.sh trust`) of the project.md commands before running them.
 - `git commit -nm`/`-anm` now prompt like `--no-verify`; the gate note is kept on every push/PR prompt and uses the right directory.
-- test-guard ignores comments when counting assertions.
+- test-guard ignores comments when counting assertions, and still counts `assert.Equal(...)`-style calls.
+- `gate.sh trust` now prompts via the guard, so the user's approval is real; `git commit -S -n` and `-en` no longer slip past the `--no-verify` prompt.
 
 ### Changed
 - `verify`, `security`, `plan`, `pr` and `/ultron:ship` record or check gate state.

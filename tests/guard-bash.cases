@@ -282,3 +282,9 @@ ask	git commit -anm "x"
 allow	git commit -am "x"
 allow	git commit -m "-n in message"
 ask	cd /tmp && gh pr create --title x
+ask	git commit -S -n -m "x"
+ask	git commit -en -m "x"
+allow	git commit -S -m "x"
+ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
+ask	scripts/gate.sh trust
+allow	scripts/gate.sh status

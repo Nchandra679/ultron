@@ -31,6 +31,11 @@ check "edit: assertion swapped for a comment containing 'assert'" ask "$(run "$(
 check "edit: python assert kept is quiet" quiet "$(run "$(edit "$tmp/tests/test_a.py" "def test_a():
     assert x == 1" "def test_a():
     assert x == 2")")"
+check "edit: removes testify assert.Equal" ask "$(run "$(edit "$tmp/tests/a_test.go" "func TestA(t *testing.T) {
+assert.Equal(t, 1, a)
+assert.Equal(t, 2, b)" "func TestA(t *testing.T) {
+assert.Equal(t, 1, a)")")"
+check "edit: URL in a string is not a comment" quiet "$(run "$(edit "$t" "it('a', () => { expect(get('http://x')).toBe(1); expect(b).toBe(2); })" "it('a', () => { expect(get('http://y')).toBe(1); expect(b).toBe(2); })")")"
 check "edit: strengthening a test is quiet" quiet "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); })" "it('a', () => { expect(x).toBe(1); expect(y).toBe(2); })")")"
 check "edit: adding a test is quiet" quiet "$(run "$(edit "$t" "it('a', f)" "it('a', f)
 it('b', f)")")"

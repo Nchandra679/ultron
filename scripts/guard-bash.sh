@@ -229,11 +229,11 @@ check_git() {
         if [ $skipv -eq 1 ]; then skipv=0; continue; fi
         case "$a" in
           --no-verify) ask "git commit --no-verify (skips hooks)" ;;
-          -m | -F | -C | -c | -S | -t | --message | --file | --author | --date) skipv=1 ;;
+          -m | -F | -C | -c | -t | --message | --file | --author | --date) skipv=1 ;;
           --*) ;;
           # short-flag cluster (-n, -nm, -anm): look only at flags before one that takes a value
-          -?*) c=${a#-}; c=${c%%[mFCcetS]*}; case "$c" in *n*) ask "git commit --no-verify (skips hooks)" ;; esac
-               case "${a#-}" in *[mFCcetS]) skipv=1 ;; esac ;;
+          -?*) c=${a#-}; c=${c%%[mFCct]*}; case "$c" in *n*) ask "git commit --no-verify (skips hooks)" ;; esac
+               case "${a#-}" in *[mFCct]) skipv=1 ;; esac ;;
         esac
       done
       ;;
@@ -308,6 +308,7 @@ check_segment() {
 
   case "$name" in
     rm) check_rm "${args[@]}" ;;
+    gate.sh) [ "$(first_nonflag "${args[@]}")" = trust ] && ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
     git) check_git "${args[@]}" ;;
     cd | pushd)
       local target

@@ -4,7 +4,7 @@
 #
 #   recall.sh render <repo-root>
 #
-# Entries are the dated bullets (`- YYYY-MM-DD: text`) under the file's headings. The template's
+# Entries are the dated lines (`- YYYY-MM-DD: text`; the bullet is optional, older files have none) under the file's headings. The template's
 # placeholder lines are not entries. Selection: entries that mention a word from the branch name
 # or from the uncommitted file paths come first, then newest first, until the byte budget is used.
 # An entry marked `(seen N)` with N >= 3 adds a hint to turn it into a rule or skill.
@@ -41,10 +41,10 @@ selected=$(
   LC_ALL=C tr -d '\000-\010\013-\037\177' <"$file" | LC_ALL=C awk -v tokens="$tokens" -v max="$max" '
     BEGIN { ntok = split(tokens, T, " "); sec = "Notes" }
     /^##[[:space:]]/ { s = $0; sub(/^##[[:space:]]+/, "", s); split(s, W, " "); sec = W[1]; next }
-    /^[[:space:]]*-[[:space:]]+[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]:[[:space:]]/ {
+    /^[[:space:]]*(-[[:space:]]+)?[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]:[[:space:]]/ {
       if (n >= 500) next
       line = $0
-      sub(/^[[:space:]]*-[[:space:]]+/, "", line)
+      sub(/^[[:space:]]*(-[[:space:]]+)?/, "", line)
       n++
       date[n] = substr(line, 1, 10)
       entry[n] = "- [" sec "] " substr(line, 1, 300)

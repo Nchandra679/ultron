@@ -80,6 +80,12 @@ check "seen 3+ adds a promotion hint" 0 "$(has "$(render)" '1 lesson(s) marked s
 printf '## Gotchas\n- 2026-04-02: other thing (seen 2)\n' >"$mem"
 check "seen 2 adds no hint" 1 "$(has "$(render)" 'seen 3+')"
 
+# --- legacy entries without a bullet ---
+printf '## Gotchas\n2026-04-03: old style entry without bullet\n  2026-04-04: indented, no bullet\n' >"$mem"
+out=$(render)
+check "unbulleted entry is recalled" 0 "$(has "$out" '- [Gotchas] 2026-04-03: old style entry')"
+check "indented unbulleted entry is recalled" 0 "$(has "$out" '2026-04-04: indented, no bullet')"
+
 # --- switches and unsafe files ---
 printf '## Gotchas\n- 2026-04-02: a lesson\n' >"$mem"
 check "ULTRON_MEMORY=off is silent" "" "$(ULTRON_MEMORY=off render)"

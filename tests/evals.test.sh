@@ -42,10 +42,15 @@ for p in $cases; do
     [ "$t" = llm ] && grep -q 'PASS' "$g" && grep -q 'FAIL' "$g" && has_judge=1
     if [ "$t" = tool_used ] && [ "$(fm "$g" tool)" = Skill ]; then
       # every skill a grader expects must exist in this plugin
-      for s in $(fm "$g" input_match | grep -oE '\(([a-z|]+)\)|"[a-z-]+"$' | tr -d '()"' | tr '|' ' '); do
-        [ "$s" = ultron ] && continue
-        ok "$g: skill '$s' exists" test -f "skills/$s/SKILL.md"
-      done
+      # (graders that forbid any skill, max: 0, name none). The name sits after the optional "ns:" prefix:
+      #   ...(?:[\w-]+:)?debug"   or   ...(?:[\w-]+:)?(plan|design)"
+      if [ "$(fm "$g" max)" != 0 ]; then
+        skills=$(fm "$g" input_match | sed -nE 's/.*\)\?([a-z|()-]+)"[^"]*$/\1/p' | tr -d '()' | tr '|' ' ')
+        check "$g: names at least one skill" 0 "$([ -n "$skills" ] && echo 0 || echo 1)"
+        for s in $skills; do
+          ok "$g: skill '$s' exists" test -f "skills/$s/SKILL.md"
+        done
+      fi
     fi
   done
   check "$d: has an llm grader with PASS/FAIL criteria" 0 "$([ $has_judge -eq 1 ] && echo 0 || echo 1)"

@@ -123,8 +123,9 @@ check "symlink: project.md symlink is ignored" 0 "$empty"
 # --- nudge only on a fresh startup ---
 rm "$repo/.ultron/project.md"
 out=$(jq -nc --arg d "$repo" '{hook_event_name:"SessionStart",source:"resume",cwd:$d}' | "$hook" 2>/dev/null)
-[ -z "$out" ]
-check "missing + resume: no nudge" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "missing + resume: no nudge" 0 "$empty"
 
 # --- subdirectory of the repo still finds the root file ---
 printf -- '- test: npm test\n' >"$repo/.ultron/project.md"
@@ -137,14 +138,16 @@ check "subdirectory: finds the repo-root file" 0 "$?"
 mkdir "$tmp/plain"
 DIR="$tmp/plain" run HARNESS_HOOK_PROFILE=standard GIT_CEILING_DIRECTORIES="$tmp"
 check "non-repo: exits 0" 0 "$rc"
-[ -z "$out" ]
-check "non-repo: prints nothing" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "non-repo: prints nothing" 0 "$empty"
 
 # --- disabled ---
 run HARNESS_HOOK_PROFILE=off
 check "profile off: exits 0" 0 "$rc"
-[ -z "$out" ]
-check "profile off: prints nothing" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "profile off: prints nothing" 0 "$empty"
 
 
 # =====================  status block  =====================

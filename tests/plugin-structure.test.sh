@@ -35,7 +35,7 @@ done
 for f in agents/*.md; do
   m=$(fm "$f" model)
   ok "$f: declares a model (got '$m')" test -n "$m"
-  case "$m" in inherit | sonnet | opus | haiku | fable | claude-*) v=0 ;; *) v=1 ;; esac
+  case "$m" in inherit | sonnet | opus | haiku | fable | claude-* | sonnet\[*\] | opus\[*\]) v=0 ;; *) v=1 ;; esac
   check "$f: model '$m' is a known value" 0 "$v"
 done
 # read-mostly agents use the cheaper model; judgment-heavy ones follow the session

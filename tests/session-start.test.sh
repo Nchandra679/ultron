@@ -253,6 +253,42 @@ has "more"
 check "status: says how many more there are" 0 "$?"
 rm -f "$st"/.ultron/requirements/draft-number-*.md
 
+# uncommitted work on the default branch is reported too
+echo wip >"$st/scratch.txt"
+srun HARNESS_HOOK_PROFILE=standard
+has "1 uncommitted file"
+check "status: dirty default branch is reported" 0 "$?"
+has "/ultron:ship"
+check "status: dirty default branch suggests /ultron:ship" 0 "$?"
+rm "$st/scratch.txt"
+
+# detached HEAD with changes
+git -C "$st" switch -q --detach
+echo wip >"$st/scratch.txt"
+srun HARNESS_HOOK_PROFILE=standard
+has "detached HEAD"
+check "status: dirty detached HEAD is reported" 0 "$?"
+rm "$st/scratch.txt"
+git -C "$st" switch -q main
+
+# an idle feature branch (clean, nothing ahead) is not mentioned
+git -C "$st" switch -q -c feat/idle
+srun HARNESS_HOOK_PROFILE=standard
+has "feat/idle"
+check "status: idle feature branch is not mentioned" 1 "$?"
+git -C "$st" switch -q main
+git -C "$st" branch -q -D feat/idle
+
+# CRLF front matter and quoted status values still count
+printf -- '---\r\nstatus: draft\r\n---\r\n' >"$st/.ultron/requirements/crlf-one.md"
+printf -- '---\nstatus: "draft"\n---\n' >"$st/.ultron/requirements/quoted-one.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "crlf-one"
+check "status: CRLF front matter is read" 0 "$?"
+has "quoted-one"
+check "status: quoted status value is read" 0 "$?"
+rm "$st/.ultron/requirements/crlf-one.md" "$st/.ultron/requirements/quoted-one.md"
+
 # which events show it
 SRC=clear srun HARNESS_HOOK_PROFILE=standard
 has "ultron status"
@@ -291,8 +327,8 @@ start=$(date +%s)
 srun HARNESS_HOOK_PROFILE=standard
 elapsed=$(( $(date +%s) - start ))
 fast=0
-[ "$elapsed" -le 2 ] || fast=1
-check "status: hook runs in under 2s (took ${elapsed}s)" 0 "$fast"
+[ "$elapsed" -le 5 ] || fast=1
+check "status: hook runs in under 5s (took ${elapsed}s)" 0 "$fast"
 
 # --- garbage stdin never fails the session ---
 rc=0

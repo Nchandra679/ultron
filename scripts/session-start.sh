@@ -33,10 +33,11 @@ nudge_text() {
 
 plural() { [ "$1" -eq 1 ] && printf '%s %s' "$1" "$2" || printf '%s %ss' "$1" "$2"; }
 
-# first word of `status:` in a file's leading front matter
+# first word of `status:` in a file's leading front matter (CRLF and quotes tolerated)
 fm_status() {
-  awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit}
-       /^status:/{sub(/^status:[[:space:]]*/,""); split($0,a,/[[:space:]#]/); print a[1]; exit}' "$1"
+  awk '{ sub(/\r$/, "") }
+       NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit}
+       /^status:/{sub(/^status:[[:space:]]*/,""); split($0,a,/[[:space:]#]/); gsub(/["'"'"']/,"",a[1]); print a[1]; exit}' "$1"
 }
 
 # artifacts <dir> <status> <requirements|adr> -> space-separated safe ids with that status.
@@ -45,7 +46,8 @@ artifacts() {
   local f name id out=''
   for f in "$root/.ultron/$1"/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
-    name=$(basename "$f" .md)
+    name=${f##*/}
+    name=${name%.md}
     if [ "$3" = adr ]; then
       id=${name%%-*}
       case $id in [0-9][0-9][0-9][0-9]) ;; *) continue ;; esac
@@ -73,22 +75,30 @@ status_line() {
   case "$source" in startup | resume | compact | "") ;; *) return 0 ;; esac
   [ "${ULTRON_STATUS:-on}" = off ] && return 0
 
-  local branch on_default=0 dirty=0 ahead=0 base='' b parts='' drafts proposed next=''
+  local branch dirty=0 ahead=0 base='' b parts='' label drafts proposed next=''
   branch=$(git -C "$root" symbolic-ref --short -q HEAD 2>/dev/null)
-  case "$branch" in '' | main | master) on_default=1 ;; esac
+  # .ultron/ edits are artifacts, not code work in progress
+  dirty=$(GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | wc -l | tr -d ' ')
 
-  if [ $on_default -eq 0 ]; then
-    printf '%s' "$branch" | grep -Eq '^[A-Za-z0-9._/-]+$' || branch='(unusual name)'
-    # .ultron/ edits are artifacts, not code work in progress
-    dirty=$(git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | wc -l | tr -d ' ')
-    for b in origin/main origin/master main master; do
-      if git -C "$root" rev-parse --verify -q "$b" >/dev/null 2>&1; then
-        ahead=$(git -C "$root" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
-        base=${b#origin/}
-        break
-      fi
-    done
-    parts="branch $branch"
+  case "$branch" in
+    '') label='detached HEAD' ;;
+    main | master) label="branch $branch" ;;
+    *)
+      printf '%s' "$branch" | grep -Eq '^[A-Za-z0-9._/-]+$' || branch='(unusual name)'
+      label="branch $branch"
+      for b in origin/main origin/master main master; do
+        if git -C "$root" rev-parse --verify -q "$b" >/dev/null 2>&1; then
+          ahead=$(git -C "$root" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
+          base=$b # the ref actually compared, so a stale origin/main is visible
+          break
+        fi
+      done
+      ;;
+  esac
+
+  # Only mention the branch when there is work to act on; an idle branch is noise.
+  if [ "$dirty" -gt 0 ] || [ "$ahead" -gt 0 ]; then
+    parts=$label
     [ "$dirty" -gt 0 ] && parts="$parts, $(plural "$dirty" "uncommitted file")"
     [ "$ahead" -gt 0 ] && parts="$parts, $(plural "$ahead" commit) ahead of $base"
   fi

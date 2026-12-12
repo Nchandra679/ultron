@@ -8,7 +8,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 ## [0.5.0]
 
 ### Added
-- SessionStart status line (startup, resume, compact): branch, uncommitted files, commits ahead of main, draft requirements, proposed ADRs and a suggested next command. Local git and `.ultron/` only; names are printed only if they are plain slugs; `ULTRON_STATUS=off` hides it.
+- SessionStart status line (startup, resume, compact): branch (only when there is uncommitted or unpushed work; uncommitted files on `main` and a detached HEAD are reported too), commits ahead of the compared base ref, draft requirements, proposed ADRs and a suggested next command. Local git and `.ultron/` only; names are printed only if they are plain slugs; `ULTRON_STATUS=off` hides it.
 - Every agent declares a `model`: `planner` and `tester` use `sonnet`; `reviewer`, `security-reviewer`, `architect` and `debugger` use `inherit`. A test enforces that each agent sets a known value.
 
 ### Changed

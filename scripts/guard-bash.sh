@@ -1,10 +1,544 @@
 #!/usr/bin/env bash
 # PreToolUse hook: block obviously destructive commands. Exit 2 = block, stderr shown to the model.
 # HARNESS_HOOK_PROFILE=off disables.
+#
+# The command is split into shell words and segments (on ; && || | & newline, parentheses and
+# backticks) with quotes honoured, so text that is only quoted, echoed or in a heredoc/comment
+# is not treated as a command. Each segment is then checked by its command word and flags.
+# It also looks inside `bash -c '...'` and `eval`. This is a safety net, not a security
+# boundary: variables, aliases, scripts and other indirection can still get around it.
+#
+# Test hook: ULTRON_GUARD_BRANCH overrides the current-branch lookup (used by tests/).
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
-cmd=$(jq -r '.tool_input.command // ""' 2>/dev/null)
-if echo "$cmd" | grep -Eq 'rm -rf (/|~|\$HOME)( |$)|git push (-f|--force)|curl[^|]*\|[ ]*(ba)?sh|DROP (TABLE|DATABASE)|git reset --hard origin|kubectl delete (ns|namespace)|terraform destroy|git push[^|;]* (main|master)( |$)'; then
-  echo "Blocked by ultron guard: potentially destructive command." >&2
-  exit 2
+if ! command -v jq >/dev/null 2>&1; then
+  echo "ultron guard: jq not found, guard is inactive" >&2
+  exit 0
 fi
+
+input=$(cat)
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)
+cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
+[ -z "$cmd" ] && exit 0
+
+block() {
+  echo "Blocked by ultron guard: $1. Ask the user to run it, or set HARNESS_HOOK_PROFILE=off." >&2
+  exit 2
+}
+
+# Directory the command would run in: starts at the hook's cwd and follows `cd`/`pushd` words.
+GUARD_CWD=$cwd
+# Directory of the git command being checked (GUARD_CWD plus any `git -C <dir>`).
+GIT_CTX_DIR=$cwd
+
+# resolve_dir <base> <path>
+resolve_dir() {
+  case "$2" in
+    /*) printf '%s' "$2" ;;
+    \~ | \~/*) printf '%s' "$HOME${2#\~}" ;;
+    *) printf '%s/%s' "$1" "$2" ;;
+  esac
+}
+
+# current_branch [dir]  (defaults to GIT_CTX_DIR)
+current_branch() {
+  local dir=${1:-$GIT_CTX_DIR}
+  if [ -n "${ULTRON_GUARD_BRANCH+x}" ]; then
+    printf '%s' "$ULTRON_GUARD_BRANCH"
+  elif [ -n "$dir" ]; then
+    git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null
+  fi
+}
+
+# Is this refspec/branch name main or master (any of main, +main, x:main, refs/heads/main)?
+# HEAD and @ in the destination position mean the current branch.
+is_protected_ref() {
+  local r=${1##*:}
+  r=${r#+}
+  r=${r#refs/heads/}
+  case "$r" in
+    main | master) return 0 ;;
+    HEAD | @) r=$(current_branch); case "$r" in main | master) return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+# Analyze a nested command string without letting its `cd` leak into the caller.
+analyze_sub() {
+  local saved=$GUARD_CWD
+  analyze "$1" "$2"
+  GUARD_CWD=$saved
+}
+
+is_dangerous_rm_target() {
+  local t=$1
+  while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do t=${t%/}; done
+  # Parent directories themselves (.., ../.., ../*) are dangerous; a named path below one
+  # (../build) is an ordinary cleanup.
+  [[ $t =~ ^(\.\./)*\.\.$ ]] && return 0
+  [[ $t =~ ^(\.\./)+\*$ ]] && return 0
+  # The quoted ~ and $HOME are literal: the guard sees the command text before the shell expands it.
+  # shellcheck disable=SC2088
+  case "$t" in
+    / | '/*' | '~' | '~/*' | '$HOME' | '$HOME/*' | '${HOME}' | '${HOME}/*') return 0 ;;
+    /bin | /boot | /dev | /etc | /lib | /opt | /sbin | /usr | /var | /System | /Library | \
+      /Applications | /Users | /home | /private | /root) return 0 ;;
+  esac
+  return 1
+}
+
+check_rm() {
+  local a recursive=0 after_dd=0 t
+  local -a targets=()
+  for a in "$@"; do
+    if [ $after_dd -eq 0 ]; then
+      case "$a" in
+        --) after_dd=1; continue ;;
+        --recursive) recursive=1; continue ;;
+        --*) continue ;;
+        -?*)
+          case "${a#-}" in *[rR]*) recursive=1 ;; esac
+          continue
+          ;;
+      esac
+    fi
+    targets+=("$a")
+  done
+  [ $recursive -eq 1 ] || return 0
+  for t in "${targets[@]}"; do
+    is_dangerous_rm_target "$t" && block "recursive delete of '$t'"
+  done
+}
+
+check_git_push() {
+  local a forced=0 after_dd=0 i=0 n=0
+  local -a pos=()
+  for a in "$@"; do
+    if [ $after_dd -eq 0 ]; then
+      case "$a" in
+        --) after_dd=1; continue ;;
+        --force | --force-with-lease* | --force-if-includes) forced=1; continue ;;
+        --mirror) block "git push --mirror" ;;
+        --all) block "git push --all (includes protected branches)" ;;
+        --*) continue ;;
+        -?*)
+          case "${a#-}" in *f*) forced=1 ;; esac
+          continue
+          ;;
+      esac
+    fi
+    case "$a" in +*) forced=1 ;; esac
+    pos+=("$a")
+  done
+  [ $forced -eq 1 ] && block "force push"
+  n=${#pos[@]}
+  # pos[0] is the remote, the rest are refspecs
+  i=1
+  while [ $i -lt "$n" ]; do
+    is_protected_ref "${pos[$i]}" && block "push to protected branch '${pos[$i]}'"
+    i=$((i + 1))
+  done
+  if [ "$n" -le 1 ]; then
+    local br
+    br=$(current_branch)
+    is_protected_ref "$br" && block "push of protected branch '$br' (no refspec given)"
+  fi
+  return 0
+}
+
+check_git() {
+  local j=0 n=$# sub=''
+  local -a args=("$@")
+  GIT_CTX_DIR=$GUARD_CWD
+  while [ $j -lt $n ]; do
+    case "${args[$j]}" in
+      -C)
+        [ $((j + 1)) -lt $n ] && GIT_CTX_DIR=$(resolve_dir "$GIT_CTX_DIR" "${args[$((j + 1))]}")
+        j=$((j + 2))
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --exec-path) j=$((j + 2)) ;;
+      -*) j=$((j + 1)) ;;
+      *) sub=${args[$j]}; break ;;
+    esac
+  done
+  [ -z "$sub" ] && return 0
+  local -a rest=("${args[@]:$((j + 1))}")
+  local a hard=0 remote=0
+  case "$sub" in
+    push) check_git_push "${rest[@]}" ;;
+    reset)
+      for a in "${rest[@]}"; do
+        case "$a" in
+          --hard) hard=1 ;;
+          origin | origin/* | upstream | upstream/*) remote=1 ;;
+        esac
+      done
+      [ $hard -eq 1 ] && [ $remote -eq 1 ] && block "git reset --hard to a remote ref"
+      ;;
+  esac
+  return 0
+}
+
+first_nonflag() {
+  local a
+  for a in "$@"; do
+    case "$a" in -*) ;; *) printf '%s' "$a"; return ;; esac
+  done
+}
+
+contains_drop() {
+  printf '%s' "$1" | grep -Eqi 'drop[[:space:]]+(table|database|schema)'
+}
+
+# check_segment <sep-before> <prev-cmd> <prev-text> <depth> words...
+# Sets CS_CMD / CS_TEXT for the next segment's pipe checks.
+check_segment() {
+  local sep=$1 pcmd=$2 ptext=$3 depth=$4
+  shift 4
+  local -a w=("$@")
+  local i=0 n=${#w[@]} word
+  CS_CMD=''
+  CS_TEXT="${w[*]}"
+
+  # skip VAR=val prefixes and wrapper commands (sudo, env, time, ...)
+  while [ $i -lt $n ]; do
+    word=${w[$i]}
+    case "$word" in
+      [A-Za-z_]*=*) i=$((i + 1)) ;;
+      sudo | doas | env | command | builtin | nohup | time | exec | nice | ionice | stdbuf | timeout)
+        i=$((i + 1))
+        while [ $i -lt $n ]; do
+          case "${w[$i]}" in
+            -u | -g | -C | -h | -p | -U) i=$((i + 2)) ;;
+            -* | [A-Za-z_]*=* | [0-9]*) i=$((i + 1)) ;;
+            *) break ;;
+          esac
+        done
+        ;;
+      *) break ;;
+    esac
+  done
+  [ $i -ge $n ] && return 0
+
+  local name=${w[$i]##*/}
+  local -a args=("${w[@]:$((i + 1))}")
+  CS_CMD=$name
+
+  case "$name" in
+    rm) check_rm "${args[@]}" ;;
+    git) check_git "${args[@]}" ;;
+    cd | pushd)
+      local target
+      target=$(first_nonflag "${args[@]}")
+      case "$target" in
+        '') ;;
+        -) ;;
+        *) GUARD_CWD=$(resolve_dir "$GUARD_CWD" "$target") ;;
+      esac
+      ;;
+    terraform | tofu | terragrunt)
+      local tsub a
+      tsub=$(first_nonflag "${args[@]}")
+      [ "$tsub" = destroy ] && block "$name destroy"
+      for a in "${args[@]}"; do
+        [ "$a" = "-destroy" ] && block "$name apply -destroy"
+      done
+      ;;
+    kubectl | oc)
+      # After `delete`, the first argument that is not a flag (or a flag's value) is the
+      # resource type; only that one is checked, so `delete pod -n ns` is not a namespace delete.
+      local seen=0 skip=0 a
+      for a in "${args[@]}"; do
+        if [ $seen -eq 0 ]; then
+          [ "$a" = delete ] && seen=1
+          continue
+        fi
+        if [ $skip -eq 1 ]; then skip=0; continue; fi
+        case "$a" in
+          -n | --namespace | -f | --filename | -l | --selector | -o | --output | --context | --cluster | --user | --kubeconfig | -s | --server | --field-selector | --grace-period | --timeout)
+            skip=1
+            continue
+            ;;
+          -*) continue ;;
+        esac
+        case ",$a," in
+          *,ns,* | *,namespace,* | *,namespaces,*) block "$name delete namespace" ;;
+        esac
+        break
+      done
+      ;;
+    dropdb) block "dropdb" ;;
+    psql | mysql | mariadb | sqlite3 | mongosh)
+      contains_drop "${args[*]}" && block "$name with DROP statement"
+      [ "$sep" = '|' ] && contains_drop "$ptext" && block "DROP statement piped into $name"
+      ;;
+    sh | bash | zsh | dash | ksh)
+      case "$pcmd" in
+        curl | wget) [ "$sep" = '|' ] && block "piping $pcmd into $name" ;;
+      esac
+      local k=0 an=${#args[@]} script=''
+      while [ $k -lt "$an" ]; do
+        case "${args[$k]}" in
+          -*c*)
+            case "${args[$k]}" in
+              --*) ;;
+              *) script=${args[$((k + 1))]}; break ;;
+            esac
+            ;;
+        esac
+        k=$((k + 1))
+      done
+      if [ -n "$script" ]; then
+        printf '%s' "$script" | grep -Eq '(\$\(|`)[[:space:]]*(curl|wget)' \
+          && block "running downloaded code via $name -c"
+        [ "$depth" -lt 3 ] && analyze_sub "$script" $((depth + 1))
+      fi
+      # herestring fed to the shell: bash <<< "rm -rf /"
+      k=0
+      while [ $((k + 1)) -lt "$an" ]; do
+        [ "${args[$k]}" = '<<<' ] && [ "$depth" -lt 3 ] && analyze_sub "${args[$((k + 1))]}" $((depth + 1))
+        k=$((k + 1))
+      done
+      ;;
+    eval)
+      [ "$depth" -lt 3 ] && analyze "${args[*]}" $((depth + 1))
+      ;;
+  esac
+  return 0
+}
+
+# analyze <command-string> <depth>
+analyze() {
+  local s=$1 depth=$2
+  local -a words=() delims=()
+  local cur='' inword=0 q='' i=0 n=${#s} c nx
+  local prev_sep='' prev_cmd='' prev_text=''
+
+  flush_word() {
+    if [ $inword -eq 1 ]; then
+      words+=("$cur")
+      cur=''
+      inword=0
+    fi
+  }
+  end_segment() {
+    flush_word
+    if [ ${#words[@]} -gt 0 ]; then
+      check_segment "$prev_sep" "$prev_cmd" "$prev_text" "$depth" "${words[@]}"
+      prev_cmd=$CS_CMD
+      prev_text=$CS_TEXT
+    fi
+    prev_sep=$1
+    words=()
+  }
+  # Skip heredoc bodies (they are data) unless the receiving command is a shell, in which
+  # case the body is analyzed as commands. A body with no terminating delimiter is not
+  # skipped (e.g. the `<<` in $((1<<2)) is not a heredoc), so nothing after it goes unchecked.
+  skip_heredocs() {
+    local d rest line stripped body found start to_shell=0
+    case "$prev_cmd" in sh | bash | zsh | dash | ksh) to_shell=1 ;; esac
+    for d in "${delims[@]}"; do
+      start=$i
+      body=''
+      found=0
+      while [ $((i + 1)) -lt "$n" ]; do
+        rest=${s:$((i + 1))}
+        line=${rest%%$'\n'*}
+        i=$((i + ${#line} + 1))
+        stripped=${line#"${line%%[!$'\t']*}"}
+        if [ "$stripped" = "$d" ]; then found=1; break; fi
+        body+=$line$'\n'
+      done
+      if [ $found -eq 0 ]; then
+        i=$start
+        break
+      fi
+      [ $to_shell -eq 1 ] && [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
+    done
+    delims=()
+  }
+
+  # Run the text of a $(...) or `...` found inside double quotes (the shell still executes it).
+  # Sets SUBST_END to the index of the closing character, or n when there is none.
+  analyze_dq_subst() {
+    # Scans by jumping to the next interesting character instead of walking every character:
+    # bash 3.2 copies the whole string for each ${s:i:1}, which made long commands very slow.
+    local open=$1 t off step pre adv ch qq='' dp=1 body start
+    SUBST_END=$n
+    if [ "$open" = '`' ]; then
+      start=$((i + 1))
+    else
+      start=$((i + 2))
+    fi
+    t=${s:$start}
+    off=$start
+    while [ -n "$t" ]; do
+      if [ "$open" = '`' ]; then
+        pre=${t%%[\\\`]*}
+      elif [ "$qq" = "'" ]; then
+        pre=${t%%\'*}
+      elif [ "$qq" = '"' ]; then
+        pre=${t%%[\"\\]*}
+      else
+        pre=${t%%[\'\"\\()]*}
+      fi
+      adv=${#pre}
+      [ "$adv" -ge "${#t}" ] && break
+      ch=${t:$adv:1}
+      step=$((adv + 1))
+      if [ "$open" = '`' ]; then
+        if [ "$ch" = '\' ]; then step=$((step + 1)); else SUBST_END=$((off + adv)); break; fi
+      elif [ "$qq" = "'" ]; then
+        qq=''
+      elif [ "$qq" = '"' ]; then
+        if [ "$ch" = '\' ]; then step=$((step + 1)); else qq=''; fi
+      else
+        case "$ch" in
+          '\') step=$((step + 1)) ;;
+          "'") qq="'" ;;
+          '"') qq='"' ;;
+          '(') dp=$((dp + 1)) ;;
+          ')')
+            dp=$((dp - 1))
+            if [ $dp -eq 0 ]; then SUBST_END=$((off + adv)); break; fi
+            ;;
+        esac
+      fi
+      off=$((off + step))
+      t=${t:$step}
+    done
+    body=${s:$start:$((SUBST_END - start))}
+    [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
+  }
+
+  # Characters that need individual handling outside quotes; everything else is consumed
+  # a whole run at a time (see analyze_dq_subst for why).
+  local special=$'[\'"\\\\ \t\n;|&()`#<]' rest span
+
+  while [ $i -lt "$n" ]; do
+    if [ "$q" = "'" ]; then
+      # single quotes: everything up to the closing quote is literal
+      rest=${s:$i}
+      span=${rest%%\'*}
+      cur+=$span
+      i=$((i + ${#span}))
+      [ $i -lt "$n" ] && q=''
+      i=$((i + 1))
+      continue
+    elif [ "$q" = '"' ]; then
+      rest=${s:$i}
+      span=${rest%%[\"\\\$\`]*}
+      if [ -n "$span" ]; then
+        cur+=$span
+        i=$((i + ${#span}))
+        [ $i -ge "$n" ] && break
+      fi
+    else
+      rest=${s:$i}
+      span=${rest%%$special*}
+      if [ -n "$span" ]; then
+        cur+=$span
+        inword=1
+        i=$((i + ${#span}))
+        continue
+      fi
+    fi
+    c=${s:$i:1}
+    if [ "$q" = '"' ]; then
+      case "$c" in
+        '"') q='' ;;
+        '\')
+          i=$((i + 1))
+          [ "${s:$i:1}" != $'\n' ] && cur+="${s:$i:1}"
+          ;;
+        '$')
+          nx=${s:$((i + 1)):1}
+          if [ "$nx" = '(' ]; then
+            analyze_dq_subst '('
+            cur+=${s:$i:$((SUBST_END - i + 1))}
+            i=$SUBST_END
+          else
+            cur+=$c
+          fi
+          ;;
+        '`')
+          analyze_dq_subst '`'
+          cur+=${s:$i:$((SUBST_END - i + 1))}
+          i=$SUBST_END
+          ;;
+        *) cur+=$c ;;
+      esac
+    else
+      case "$c" in
+        "'") q="'"; inword=1 ;;
+        '"') q='"'; inword=1 ;;
+        '\')
+          i=$((i + 1))
+          if [ "${s:$i:1}" != $'\n' ]; then cur+="${s:$i:1}"; inword=1; fi
+          ;;
+        ' ' | $'\t') flush_word ;;
+        $'\n')
+          end_segment ';'
+          [ ${#delims[@]} -gt 0 ] && skip_heredocs
+          ;;
+        ';') end_segment ';' ;;
+        '|')
+          nx=${s:$((i + 1)):1}
+          if [ "$nx" = '|' ]; then i=$((i + 1)); end_segment '||'
+          elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '|'
+          else end_segment '|'; fi
+          ;;
+        '&')
+          nx=${s:$((i + 1)):1}
+          if [ "$nx" = '>' ] || { [ $inword -eq 1 ] && [[ $cur == *'>' || $cur == *'<' ]]; }; then
+            cur+=$c; inword=1
+          elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '&&'
+          else end_segment '&'; fi
+          ;;
+        '(' | ')' | '`') end_segment ';' ;;
+        '#')
+          if [ $inword -eq 0 ]; then
+            # comment: skip to the end of the line (i stops on the last comment character)
+            rest=${s:$i}
+            span=${rest%%$'\n'*}
+            i=$((i + ${#span} - 1))
+          else
+            cur+=$c
+          fi
+          ;;
+        '<')
+          nx=${s:$((i + 1)):1}
+          if [ "$nx" = '<' ] && [ "${s:$((i + 2)):1}" = '<' ]; then
+            # herestring: keep a marker word so a shell receiving it can be checked
+            flush_word
+            words+=('<<<')
+            i=$((i + 2))
+          elif [ "$nx" = '<' ]; then
+            # heredoc: read the delimiter word, remember it, skip the body at the next newline
+            local j=$((i + 2)) d=''
+            [ "${s:$j:1}" = '-' ] && j=$((j + 1))
+            while [ "${s:$j:1}" = ' ' ] || [ "${s:$j:1}" = $'\t' ]; do j=$((j + 1)); done
+            while [ $j -lt "$n" ]; do
+              case "${s:$j:1}" in
+                ' ' | $'\t' | $'\n' | ';' | '|' | '&' | '(' | ')' | '<' | '>') break ;;
+                "'" | '"') ;;
+                *) d+=${s:$j:1} ;;
+              esac
+              j=$((j + 1))
+            done
+            delims+=("$d")
+            flush_word
+            i=$((j - 1))
+          else
+            cur+=$c; inword=1
+          fi
+          ;;
+        *) cur+=$c; inword=1 ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  end_segment ';'
+}
+
+analyze "$cmd" 0
 exit 0

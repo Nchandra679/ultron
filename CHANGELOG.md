@@ -5,9 +5,38 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
+- `tests/`: plain-bash test suite (`bash tests/run.sh`) for guard-bash, secret-scan and post-edit, driven by
+  `tests/guard-bash.cases` (one allow/block case per line).
+- secret-scan runs before Write/Edit/MultiEdit (the secret never reaches disk) as well as after. New patterns:
+  GitHub fine-grained and other token types, Google API keys, Stripe live keys, JWTs, Azure account keys, and
+  `password`/`secret`/`token`/`api_key` assigned a long quoted literal. Placeholders and env lookups are ignored.
 - CI workflow: validates JSON, shell syntax, and requires a version bump when plugin content changes.
 - This changelog and an "Updating" section in the README.
+
+### Changed
+- guard-bash now splits the command into segments and words (honouring quotes, heredocs, comments, `bash -c`
+  and `eval`) instead of grepping the raw text. Quoted or echoed mentions no longer trigger it. It now also blocks
+  `rm -fr`/`rm -r -f`/`rm -rf -- ~`, force pushes with the flag anywhere (including `--force-with-lease` and `+ref`),
+  pushes to main/master via refspecs (`HEAD:main`), `git push` with no refspec while on main/master,
+  `git push --mirror`/`--all`, `terraform apply -destroy`, `tofu destroy`, `dropdb`, and DROP statements given to
+  psql/mysql/sqlite3.
+- guard-bash also analyzes heredoc bodies and herestrings fed to a shell (`bash <<EOF`, `cat <<EOF | bash`,
+  `sh <<< "..."`), no longer drops the rest of a command after a non-heredoc `<<` (e.g. `$((1<<2))`), runs
+  `$(...)`/backticks inside double quotes through the same checks, treats `HEAD`/`@` as the current branch,
+  and resolves that branch from `git -C <dir>` and `cd <dir>` instead of only the hook's cwd.
+- guard-bash parses long commands in spans instead of one character at a time (a 100KB command went
+  from ~35s to ~4s on macOS bash 3.2). `rm -rf ../build` is allowed (only `..`, `../..` and `../*` are
+  blocked), and `kubectl delete` only looks at the resource type, so `delete pod -n ns` is allowed.
+- secret-scan assignment check: `pass` must start a name (`bypass` no longer matches), values made only of
+  letters joined by `.`/`-`/`_` (message keys like `meta-csrf-token-name`) are ignored, and the placeholder
+  filter looks at the quoted value rather than the whole line, so a trailing "example" comment no longer
+  hides a real value.
+- secret-scan now also scans markdown for provider keys (assignments are still ignored there).
+- CI: shellcheck failures now fail the build, hook tests run, and `rules/` and `templates/` count as plugin content.
+  A version bump now also requires a CHANGELOG.md change.
 
 ## [0.2.0]
 

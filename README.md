@@ -51,12 +51,23 @@ Copy `templates/project.md` to `.ultron/project.md` and fill in build/test/deplo
 Artifacts are written to `.ultron/` (requirements, adr, postmortems, runbooks, memory.md, debt.md).
 
 ## Hooks
-- guard-bash: blocks destructive commands (recursive delete of root/home, force push, push to main/master,
-  hard reset to origin, namespace delete, infra teardown, DROP, piping curl to a shell).
-  It matches text anywhere in the command, so even quoted mentions trigger it.
+- guard-bash: blocks destructive commands (recursive delete of root/home/system dirs, any force push,
+  push to main/master including `HEAD:main` and a bare `git push` while on main, `--mirror`/`--all`,
+  hard reset to a remote ref, namespace delete, terraform/tofu destroy, DROP via psql/mysql/sqlite3,
+  piping curl/wget to a shell). It splits the command into segments and words, so text that is only
+  quoted, echoed, in a heredoc or in a comment does not trigger it, and it looks inside `bash -c` and `eval`.
+  It is a safety net, not a security boundary: variables, aliases and scripts can still get around it.
 - post-edit: runs prettier/ruff/gofmt if installed
-- secret-scan: flags likely secrets in edited files
+- secret-scan: blocks writes that contain likely secrets (cloud/provider keys, private keys, JWTs,
+  `password = "..."` style assignments). It runs before the write and again on the saved file.
+  Placeholders such as `YOUR_KEY` and env lookups are ignored.
 Set HARNESS_HOOK_PROFILE=off to disable hooks.
+
+## Tests
+    bash tests/run.sh    # needs jq; CI runs it too
+
+Guard behaviour lives in `tests/guard-bash.cases` (`allow` or `block`, a tab, then the command). Add a line
+there when you fix a bypass or a false positive.
 
 ## Safety
 Push, merge, tag, publish, and deploy always require explicit approval.

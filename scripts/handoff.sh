@@ -67,13 +67,14 @@ branch_key() {
 # handoff_file: one handoff per session, so sessions in the same repo never read each other's.
 handoff_file() { printf '%s/handoff.%s.md' "$GD" "$(safe_key "$SID")"; }
 
-# plain file names only; anything odd is not echoed back into the model's context
 # mtime in epoch seconds, 0 if the path is gone. GNU stat first: on Linux `stat -f` is filesystem
 # status and prints multi-line text to stdout, so it must not be the fallback for a vanished path.
 mtime() {
   if stat -c %Y / >/dev/null 2>&1; then stat -c %Y "$1" 2>/dev/null || echo 0
   else stat -f %m "$1" 2>/dev/null || echo 0; fi
 }
+
+# plain file names only; anything odd is not echoed back into the model's context
 plain() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._/@+-]+$'; }
 
 build() { # build <trigger>

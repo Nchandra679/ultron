@@ -10,7 +10,7 @@
 # An entry marked `(seen N)` with N >= 3 adds a hint to turn it into a rule or skill.
 #
 # The file may be committed by someone else, so the output is labelled as repo-provided data, control
-# characters (ASCII, C1, zero-width, bidi) are stripped and each entry is cut at 300 bytes. Nothing is printed when the file is
+# characters (ASCII, C1, zero-width, bidi, tag characters, variation selectors) are stripped and each entry is cut at 300 bytes. Nothing is printed when the file is
 # missing, a symlink, or has no entries.
 # ULTRON_MEMORY=off or HARNESS_HOOK_PROFILE=off disables. ULTRON_MEMORY_MAX overrides the 1500-byte budget.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
@@ -40,12 +40,13 @@ tokens=$(
 )
 
 selected=$(
-  # Strip ASCII and C1 controls, zero-width, bidi override/isolate and BOM characters (UTF-8 bytes).
+  # Strip ASCII and C1 controls, zero-width, bidi, line/paragraph separators, variation selectors, Unicode tag
+  # characters (hidden-text smuggling) and the BOM, as UTF-8 bytes.
   LC_ALL=C tr -d '\000-\010\013-\037\177' <"$file" |
-    LC_ALL=C sed -E $'s/\xc2[\x80-\x9f]//g; s/\xe2\x80[\x8b-\x8f\xaa-\xae]//g; s/\xe2\x81[\xa0-\xa4\xa6-\xa9]//g; s/\xef\xbb\xbf//g' |
+    LC_ALL=C sed -E $'s/\xc2[\x80-\x9f\xad]//g; s/\xd8\x9c//g; s/\xe1\xa0\x8e//g; s/\xe2\x80[\x8b-\x8f\xa8-\xae]//g; s/\xe2\x81[\xa0-\xa4\xa6-\xa9]//g; s/\xef\xb8[\x80-\x8f]//g; s/\xef\xbb\xbf//g; s/\xf3\xa0[\x80-\x81\x84-\x87][\x80-\xbf]//g' |
     LC_ALL=C awk -v tokens="$tokens" -v max="$max" '
     BEGIN { ntok = split(tokens, T, " "); sec = "Notes" }
-    /^##[[:space:]]/ { s = $0; sub(/^##[[:space:]]+/, "", s); split(s, W, " "); sec = W[1]; next }
+    /^##[[:space:]]/ { s = $0; sub(/^##[[:space:]]+/, "", s); split(s, W, " "); sec = substr(W[1], 1, 30); next }
     /^[[:space:]]*(-[[:space:]]+)?[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]:[[:space:]]/ {
       line = $0
       sub(/^[[:space:]]*(-[[:space:]]+)?/, "", line)

@@ -90,6 +90,10 @@ check "indented unbulleted entry is recalled" 0 "$(has "$out" '2026-04-04: inden
 printf '## Gotchas\n- 2026-05-01: zero\xe2\x80\x8bwidth and bidi\xe2\x80\xae and c1\xc2\x85 gone\n' >"$mem"
 check "zero-width, bidi and C1 characters are stripped" 0 "$(has "$(render)" 'zerowidth and bidi and c1 gone')"
 
+printf '## Gotchas\n- 2026-05-03: tag\xf3\xa0\x81\x81\xf3\xa0\x81\xa2 and vs\xef\xb8\x8f and sep\xe2\x80\xa8 and soft\xc2\xadhyphen ok\n' >"$mem"
+check "tag characters, variation selectors and separators are stripped" 0 "$(has "$(render)" 'tag and vs and sep and softhyphen ok')"
+printf '## Gotchas\n- 2026-05-04: %s\n' x >"$mem"
+
 # --- multibyte text at the cut ---
 printf '## Gotchas\n- 2026-05-02: %s\n' "$(printf '\xc3\xa9%.0s' $(seq 1 400))" >"$mem"
 out=$(render)
@@ -104,7 +108,8 @@ check "multibyte entry is still shown" 0 "$(has "$out" '2026-05-02')"
 } >"$mem"
 out=$(ULTRON_MEMORY_MAX=100000 render)
 check "newest entry beyond 500 is kept" 0 "$(has "$out" 'newest lesson at the bottom')"
-check "oldest entries beyond 500 are dropped" 1 "$(has "$out" 'filler entry 1$')"
+check "oldest entries beyond 500 are dropped" 0 "$(printf '%s\n' "$out" | grep -qx -- '- \[Gotchas\] 2026-06-01: filler entry 1' && echo 1 || echo 0)"
+check "the oldest kept entry (102) is shown" 0 "$(printf '%s\n' "$out" | grep -qx -- '- \[Gotchas\] 2026-06-01: filler entry 102' && echo 0 || echo 1)"
 check "left-out count covers all entries" 0 "$(has "$out" '(+101 more')"
 
 # --- relevance words ---
@@ -117,6 +122,10 @@ for i in $(seq 1 60); do : >"aaa$i-file.txt"; done
 check "branch words survive a long list of changed files" "- [Gotchas] 2026-01-01: old note about zebra caching" "$(render | sed -n 2p)"
 rm -f aaa*-file.txt
 git checkout -q main
+
+# --- long section name ---
+printf '## %s\n- 2026-07-01: under a long heading\n' "$(printf 'h%.0s' $(seq 1 2000))" >"$mem"
+check "a very long section name does not hide its entries" 0 "$(has "$(render)" 'under a long heading')"
 
 # --- switches and unsafe files ---
 printf '## Gotchas\n- 2026-04-02: a lesson\n' >"$mem"

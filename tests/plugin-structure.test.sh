@@ -3,6 +3,14 @@
 . "$(dirname "$0")/lib.sh"
 cd "$ROOT" || exit 1
 
+# ok <name> <command...>: run a condition and record whether it held (avoids reading $? after [ ])
+ok() {
+  local name=$1
+  shift
+  "$@"
+  check "$name" 0 "$?"
+}
+
 fm() { # fm <file> <key>  -> value from the first frontmatter block
   awk -v k="$2" 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} index($0,k":")==1{sub("^"k":[ ]*","");print;exit}' "$1"
 }
@@ -10,28 +18,22 @@ fm() { # fm <file> <key>  -> value from the first frontmatter block
 # skills: frontmatter, name matches folder, description present
 for f in skills/*/SKILL.md; do
   dir=$(basename "$(dirname "$f")")
-  [ "$(head -1 "$f")" = "---" ]
-  check "$f: has frontmatter" 0 "$?"
-  [ "$(fm "$f" name)" = "$dir" ]
-  check "$f: name matches folder '$dir'" 0 "$?"
-  [ -n "$(fm "$f" description)" ]
-  check "$f: has a description" 0 "$?"
+  ok "$f: has frontmatter" test "$(head -1 "$f")" = "---"
+  ok "$f: name matches folder '$dir'" test "$(fm "$f" name)" = "$dir"
+  ok "$f: has a description" test -n "$(fm "$f" description)"
 done
 
 # commands and agents: description present
 for f in commands/*.md agents/*.md; do
-  [ -n "$(fm "$f" description)" ]
-  check "$f: has a description" 0 "$?"
+  ok "$f: has a description" test -n "$(fm "$f" description)"
 done
 for f in agents/*.md; do
-  [ "$(fm "$f" name)" = "$(basename "$f" .md)" ]
-  check "$f: name matches file" 0 "$?"
+  ok "$f: name matches file" test "$(fm "$f" name)" = "$(basename "$f" .md)"
 done
 
 # every /ultron:<cmd> in the README table has a command file
 for c in $(grep -o '/ultron:[a-z]*' README.md | sort -u | sed 's|/ultron:||'); do
-  [ -f "commands/$c.md" ]
-  check "README mentions /ultron:$c -> commands/$c.md exists" 0 "$?"
+  ok "README mentions /ultron:$c -> commands/$c.md exists" test -f "commands/$c.md"
 done
 
 # every command file is documented in the README
@@ -43,8 +45,7 @@ done
 
 # every skill/command that names a templates/ file points at one that exists
 for ref in $(grep -rhoE 'templates/[A-Za-z0-9_.-]+\.md' skills commands | sort -u); do
-  [ -f "$ref" ]
-  check "referenced $ref exists" 0 "$?"
+  ok "referenced $ref exists" test -f "$ref"
 done
 
 # every skill that tells Claude to write an .ultron artifact names a template for it
@@ -67,16 +68,14 @@ done
 jq -e . hooks/hooks.json >/dev/null 2>&1
 check "hooks.json is valid JSON" 0 "$?"
 for s in $(jq -r '.. | .command? // empty' hooks/hooks.json | sed 's|.*/scripts/|scripts/|'); do
-  [ -x "$s" ]
-  check "hook script $s exists and is executable" 0 "$?"
+  ok "hook script $s exists and is executable" test -x "$s"
 done
 jq -e '.hooks.SessionStart | length > 0' hooks/hooks.json >/dev/null 2>&1
 check "hooks.json registers a SessionStart hook" 0 "$?"
 
 # template front matter: artifact templates carry status/date/related
 for t in requirements adr postmortem runbook debt memory; do
-  [ -f "templates/$t.md" ]
-  check "templates/$t.md exists" 0 "$?"
+  ok "templates/$t.md exists" test -f "templates/$t.md"
 done
 for t in requirements adr postmortem runbook; do
   [ -n "$(fm "templates/$t.md" status)" ] || grep -q '^status:' "templates/$t.md"

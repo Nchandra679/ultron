@@ -72,8 +72,9 @@ check "missing: valid JSON" 0 "$?"
 } >"$repo/.ultron/project.md"
 run HARNESS_HOOK_PROFILE=standard
 len=$(ctx | wc -c | tr -d ' ')
-[ "$len" -le 4000 ]
-check "oversized: output stays under 4000 chars (got $len)" 0 "$?"
+under=0
+[ "$len" -le 4000 ] || under=1
+check "oversized: output stays under 4000 chars (got $len)" 0 "$under"
 has "test: npm test"
 check "oversized: keeps the head" 0 "$?"
 has "truncated"

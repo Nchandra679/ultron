@@ -36,17 +36,17 @@ what=''
 if match "${W}(push|ship)[^.?!]*${W}(main|master|origin|remote|upstream)${E}" \
   || match "${W}(open|create|make|raise|submit|file|send)[^.?!]*${W}(pr|pull request)${E}" \
   || match "${W}commit${E}[^.?!]*${W}(what|my|these|this|everything|all|changes|work)${E}"; then
-  skill=pr
+  skill='pr'
   what='committing, pushing or opening a pull request'
 elif match "${W}(bump|upgrade|update|refresh)[^.?!]*(dependenc|packages|${W}deps${E}|libraries|${W}npm${E}|${W}pip${E}|${W}gems${E}|modules)" \
   || match "${W}refactor" || match "dead code|tech[ -]debt"; then
-  skill=maintain
+  skill='maintain'
   what='a dependency upgrade, refactor or cleanup'
 elif [ "${#p}" -le 140 ] \
   && match "^(we|i|users|customers|our users|the team|they)( really)? (need|want|wish|should have)|^(improve|make)[^.?!]*(better|faster|easier|nicer)|^can we (get|have)" \
   && ! match "${W}(bug|error|errors|fail|fails|failing|crash|crashes|broken|fix|exception|test|tests|stack ?trace)${E}" \
   && ! match '`|[a-z0-9_-]+/[a-z0-9_.-]+|[a-z0-9_]+\.[a-z]{1,4}${E}'; then
-  skill=discover
+  skill='discover'
   what='a new feature or improvement described in general terms'
 fi
 [ -z "$skill" ] && exit 0

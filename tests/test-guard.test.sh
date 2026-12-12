@@ -26,6 +26,11 @@ t.Skip(\"later\")")")"
 check "edit: removes an assertion, keeps the test" ask "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); expect(y).toBe(2); })" "it('a', () => { expect(x).toBe(1); })")")"
 check "edit: removes a whole test case" ask "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); })
 it('b', () => { expect(y).toBe(2); })" "it('a', () => { expect(x).toBe(1); })")")"
+check "edit: assertion swapped for a comment containing 'assert'" ask "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); })" "it('a', () => { // assert later
+})")")"
+check "edit: python assert kept is quiet" quiet "$(run "$(edit "$tmp/tests/test_a.py" "def test_a():
+    assert x == 1" "def test_a():
+    assert x == 2")")"
 check "edit: strengthening a test is quiet" quiet "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); })" "it('a', () => { expect(x).toBe(1); expect(y).toBe(2); })")")"
 check "edit: adding a test is quiet" quiet "$(run "$(edit "$t" "it('a', f)" "it('a', f)
 it('b', f)")")"

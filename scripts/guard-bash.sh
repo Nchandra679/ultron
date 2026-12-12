@@ -31,8 +31,14 @@ block() {
 
 # ask <what>: remember the first reason to prompt the user; emitted at the end unless a block fires.
 ASK_REASON=''
+GATE_DIR=''
 ask() {
-  [ -z "$ASK_REASON" ] && ASK_REASON=$1
+  case "; $ASK_REASON;" in *"; $1;"*) ;; *) ASK_REASON="${ASK_REASON:+$ASK_REASON; }$1" ;; esac
+  return 0
+}
+# ask_gates <dir>: the final prompt also names stale gates for the repo at <dir> (first one wins).
+ask_gates() {
+  [ -z "$GATE_DIR" ] && GATE_DIR=$1
   return 0
 }
 GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -41,7 +47,7 @@ GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # verify/review last passed. Empty otherwise.
 gate_note() {
   local g
-  g=$(cd "$GIT_CTX_DIR" 2>/dev/null && "$GUARD_DIR/gate.sh" missing 2>/dev/null) || return 0
+  g=$(cd "$GATE_DIR" 2>/dev/null &&"$GUARD_DIR/gate.sh" missing 2>/dev/null) || return 0
   [ -n "$g" ] && printf ' Gates not current for this code: %s.' "$g"
   return 0
 }
@@ -166,7 +172,8 @@ check_git_push() {
     br=$(current_branch)
     is_protected_ref "$br" && block "push of protected branch '$br' (no refspec given)"
   fi
-  ask "git push (outward-facing).$(gate_note)"
+  ask "git push (outward-facing)"
+  ask_gates "$GIT_CTX_DIR"
   return 0
 }
 
@@ -212,13 +219,22 @@ check_git() {
   done
   [ -z "$sub" ] && return 0
   local -a rest=("${args[@]:$((j + 1))}")
-  local a hard=0 remote=0
+  local a c hard=0 remote=0
   case "$sub" in
     push) check_git_push "${rest[@]}" ;;
     tag) check_git_tag "${rest[@]}" ;;
     commit)
+      local skipv=0
       for a in "${rest[@]}"; do
-        case "$a" in -n | --no-verify) ask "git commit --no-verify (skips hooks)" ;; esac
+        if [ $skipv -eq 1 ]; then skipv=0; continue; fi
+        case "$a" in
+          --no-verify) ask "git commit --no-verify (skips hooks)" ;;
+          -m | -F | -C | -c | -S | -t | --message | --file | --author | --date) skipv=1 ;;
+          --*) ;;
+          # short-flag cluster (-n, -nm, -anm): look only at flags before one that takes a value
+          -?*) c=${a#-}; c=${c%%[mFCcetS]*}; case "$c" in *n*) ask "git commit --no-verify (skips hooks)" ;; esac
+               case "${a#-}" in *[mFCcetS]) skipv=1 ;; esac ;;
+        esac
       done
       ;;
     clean)
@@ -357,7 +373,7 @@ check_segment() {
       while IFS= read -r gl; do gp+=("$gl"); done < <(nonflags "${args[@]}")
       case "${gp[0]:-} ${gp[1]:-}" in
         "pr merge") ask "gh pr merge" ;;
-        "pr create") ask "gh pr create (opens a pull request).$(gate_note)" ;;
+        "pr create") ask "gh pr create (opens a pull request)"; ask_gates "$GUARD_CWD" ;;
         "release create" | "release delete" | "release edit" | "repo delete") ask "gh ${gp[0]} ${gp[1]}" ;;
       esac
       ;;
@@ -637,6 +653,7 @@ analyze() {
 
 analyze "$cmd" 0
 if [ -n "$ASK_REASON" ]; then
+  [ -n "$GATE_DIR" ] && ASK_REASON="$ASK_REASON.$(gate_note)"
   jq -nc --arg r "ultron guard: $ASK_REASON needs your approval (standards: no push, merge, tag, publish or deploy without it)." \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
 fi

@@ -38,11 +38,13 @@ else
 fi
 
 skip_re='(^|[^A-Za-z0-9_])(xit|xdescribe|xtest|fit|fdescribe)\(|\.(skip|only|todo)\(|\.(skip|only)[[:space:]]*\(|@pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|@unittest\.(skip|expectedFailure)|t\.Skip(Now)?\(|#\[ignore\]|@Disabled|@Ignore'
-assert_re='assert|expect\(|[.]should|require\.[A-Z]|t\.(Error|Errorf|Fatal|Fatalf)\('
+assert_re='(^|[^A-Za-z0-9_])(assert[A-Za-z_]*[[:space:]]*[(!]|assert[[:space:]]+)|expect\(|[.]should|require\.[A-Z]|t\.(Error|Errorf|Fatal|Fatalf)\('
 case_re='(^|[^A-Za-z0-9_])(it|test|describe)\(|^[[:space:]]*(async[[:space:]]+)?def[[:space:]]+test_|func[[:space:]]+Test|#\[test\]|@Test'
 
 # count <regex> <text>: number of matches (not lines), so one-line tests are counted too.
 count() { printf '%s\n' "$2" | grep -Eo "$1" | wc -l | tr -d ' '; }
+# code_only <text>: drops comments (whole-line and trailing, crudely) so "// assert later" is not an assertion.
+code_only() { printf '%s\n' "$1" | grep -Ev '^[[:space:]]*(//|#|\*|/\*)' | sed -E 's://.*$::; s:[[:space:]]#.*$::'; }
 
 reason=''
 if [ "$(count "$skip_re" "$new")" -gt "$(count "$skip_re" "$old")" ]; then
@@ -50,8 +52,8 @@ if [ "$(count "$skip_re" "$new")" -gt "$(count "$skip_re" "$old")" ]; then
 elif [ "$had_old" -eq 1 ]; then
   oc=$(count "$case_re" "$old")
   nc=$(count "$case_re" "$new")
-  oa=$(count "$assert_re" "$old")
-  na=$(count "$assert_re" "$new")
+  oa=$(count "$assert_re" "$(code_only "$old")")
+  na=$(count "$assert_re" "$(code_only "$new")")
   if [ "$nc" -lt "$oc" ]; then
     reason="removes $((oc - nc)) test case(s)"
   elif [ "$na" -lt "$oa" ]; then

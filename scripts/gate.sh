@@ -13,6 +13,8 @@
 # CLI (run by skills):
 #   gate.sh status                      table of gates: fresh / stale / missing
 #   gate.sh run verify                  run build, lint, test from .ultron/project.md; record on success
+#                                       (refused until the user has approved those commands: gate.sh trust)
+#   gate.sh trust                       record that the user approved the current build/lint/test commands
 #   gate.sh pass verify --manual "why"  record verify when the commands could not be run by the script
 #   gate.sh pass review|security        record that the reviewer / security review found no open BLOCKER
 #   gate.sh missing                     names of required gates (verify, review) that are not fresh
@@ -103,11 +105,31 @@ cmd_status() {
   done
 }
 
+# cmds_hash: fingerprint of the build/lint/test commands, so a changed project.md needs fresh approval.
+cmds_hash() {
+  local k
+  for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | cksum | cut -d' ' -f1,2
+}
+
+cmd_trust() {
+  setup "$PWD" any || die "not in a git repository"
+  [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
+  mkdir -p "$GD" || die "cannot write $GD"
+  cmds_hash >"$GD/trusted"
+  echo "trusted the current build/lint/test commands for this repo."
+}
+
 cmd_run() {
   [ "$1" = verify ] || die "only 'verify' can be run; use '$SELF pass <review|security>' for the others"
   setup "$PWD" any || die "not in a git repository"
   [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
   local k c out rc ran=0
+  if [ "$(cat "$GD/trusted" 2>/dev/null)" != "$(cmds_hash)" ]; then
+    echo "gate: .ultron/project.md commands have not been approved on this machine (or changed since). They run with your privileges:" >&2
+    for k in build lint test; do [ -n "$(pvalue "$k")" ] && echo "  $k: $(pvalue "$k")" >&2; done
+    echo "Show them to the user; once they agree run: $SELF trust" >&2
+    exit 1
+  fi
   for k in build lint test; do
     c=$(pvalue "$k")
     [ -z "$c" ] && continue
@@ -233,6 +255,7 @@ case "${1:-}" in
   run) shift; cmd_run "${1:-}" ;;
   pass) shift; cmd_pass "${1:-}" "${@:2}" ;;
   missing) cmd_missing ;;
+  trust) cmd_trust ;;
   plan) shift; cmd_plan "$@" ;;
   hook-edit) hook_edit ;;
   hook-stop) hook_stop ;;

@@ -17,6 +17,12 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 - Formatter hook: also runs rustfmt, shfmt and `terraform fmt`; a formatter that fails now exits 2 with its message instead of being swallowed.
 - Tests: `tests/gate.test.sh`, `tests/test-guard.test.sh`, more guard and post-edit cases.
 
+### Fixed
+- Stop gate now also tracks MultiEdit edits.
+- `gate.sh run verify` needs the user's approval (`gate.sh trust`) of the project.md commands before running them.
+- `git commit -nm`/`-anm` now prompt like `--no-verify`; the gate note is kept on every push/PR prompt and uses the right directory.
+- test-guard ignores comments when counting assertions.
+
 ### Changed
 - `verify`, `security`, `plan`, `pr` and `/ultron:ship` record or check gate state.
 - Existing guard cases for plain `git push` now expect a prompt.

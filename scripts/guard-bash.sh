@@ -8,6 +8,10 @@
 # It also looks inside `bash -c '...'` and `eval`. This is a safety net, not a security
 # boundary: variables, aliases, scripts and other indirection can still get around it.
 #
+# Two outcomes: `block` (exit 2) for destructive commands, and `ask` (exit 0 plus a
+# permissionDecision "ask" so the user is prompted) for outward-facing commands the standards say
+# need approval: push, PR create/merge, tag, publish, deploy, --no-verify. Block wins over ask.
+#
 # Test hook: ULTRON_GUARD_BRANCH overrides the current-branch lookup (used by tests/).
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
 if ! command -v jq >/dev/null 2>&1; then
@@ -23,6 +27,23 @@ cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
 block() {
   echo "Blocked by ultron guard: $1. Ask the user to run it, or set HARNESS_HOOK_PROFILE=off." >&2
   exit 2
+}
+
+# ask <what>: remember the first reason to prompt the user; emitted at the end unless a block fires.
+ASK_REASON=''
+ask() {
+  [ -z "$ASK_REASON" ] && ASK_REASON=$1
+  return 0
+}
+GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# gate_note: " Gates not current ..." when the repo uses ultron gates and the code changed since
+# verify/review last passed. Empty otherwise.
+gate_note() {
+  local g
+  g=$(cd "$GIT_CTX_DIR" 2>/dev/null && "$GUARD_DIR/gate.sh" missing 2>/dev/null) || return 0
+  [ -n "$g" ] && printf ' Gates not current for this code: %s.' "$g"
+  return 0
 }
 
 # Directory the command would run in: starts at the hook's cwd and follows `cd`/`pushd` words.
@@ -118,6 +139,8 @@ check_git_push() {
         --) after_dd=1; continue ;;
         --force | --force-with-lease* | --force-if-includes) forced=1; continue ;;
         --mirror) block "git push --mirror" ;;
+        --no-verify) ask "git push --no-verify (skips hooks)"; continue ;;
+        --tags | --follow-tags) ask "git push of tags"; continue ;;
         --all) block "git push --all (includes protected branches)" ;;
         --*) continue ;;
         -?*)
@@ -135,6 +158,7 @@ check_git_push() {
   i=1
   while [ $i -lt "$n" ]; do
     is_protected_ref "${pos[$i]}" && block "push to protected branch '${pos[$i]}'"
+    case "${pos[$i]}" in refs/tags/* | tag) ask "git push of a tag" ;; esac
     i=$((i + 1))
   done
   if [ "$n" -le 1 ]; then
@@ -142,7 +166,33 @@ check_git_push() {
     br=$(current_branch)
     is_protected_ref "$br" && block "push of protected branch '$br' (no refspec given)"
   fi
+  ask "git push (outward-facing).$(gate_note)"
   return 0
+}
+
+# git tag creates or changes a tag unless it only lists them.
+check_git_tag() {
+  local a
+  [ $# -eq 0 ] && return 0
+  for a in "$@"; do
+    case "$a" in
+      -l | --list | -n* | --contains | --no-contains | --points-at | --merged | --no-merged | --sort* | -v | --verify) return 0 ;;
+    esac
+  done
+  ask "git tag (creates or changes a tag)"
+}
+
+# nonflags <args...>: positional words, skipping the value of -R/--repo.
+nonflags() {
+  local skip=0 a
+  for a in "$@"; do
+    if [ $skip -eq 1 ]; then skip=0; continue; fi
+    case "$a" in
+      -R | --repo) skip=1 ;;
+      -*) ;;
+      *) printf '%s\n' "$a" ;;
+    esac
+  done
 }
 
 check_git() {
@@ -165,6 +215,23 @@ check_git() {
   local a hard=0 remote=0
   case "$sub" in
     push) check_git_push "${rest[@]}" ;;
+    tag) check_git_tag "${rest[@]}" ;;
+    commit)
+      for a in "${rest[@]}"; do
+        case "$a" in -n | --no-verify) ask "git commit --no-verify (skips hooks)" ;; esac
+      done
+      ;;
+    clean)
+      local dry=0 force=0
+      for a in "${rest[@]}"; do
+        case "$a" in
+          -n | --dry-run) dry=1 ;;
+          --force) force=1 ;;
+          -[a-zA-Z]*) case "${a#-}" in *n*) dry=1 ;; esac; case "${a#-}" in *f*) force=1 ;; esac ;;
+        esac
+      done
+      [ $force -eq 1 ] && [ $dry -eq 0 ] && ask "git clean (deletes untracked files)"
+      ;;
     reset)
       for a in "${rest[@]}"; do
         case "$a" in
@@ -219,7 +286,7 @@ check_segment() {
   done
   [ $i -ge $n ] && return 0
 
-  local name=${w[$i]##*/}
+  local name=${w[$i]##*/} ka
   local -a args=("${w[@]:$((i + 1))}")
   CS_CMD=$name
 
@@ -239,11 +306,15 @@ check_segment() {
       local tsub a
       tsub=$(first_nonflag "${args[@]}")
       [ "$tsub" = destroy ] && block "$name destroy"
+      [ "$tsub" = apply ] && ask "$name apply"
       for a in "${args[@]}"; do
         [ "$a" = "-destroy" ] && block "$name apply -destroy"
       done
       ;;
     kubectl | oc)
+      for ka in "${args[@]}"; do
+        case "$ka" in apply | rollout | replace | patch | scale) ask "$name $ka (changes a cluster)"; break ;; esac
+      done
       # After `delete`, the first argument that is not a flag (or a flag's value) is the
       # resource type; only that one is checked, so `delete pod -n ns` is not a namespace delete.
       local seen=0 skip=0 a
@@ -265,6 +336,30 @@ check_segment() {
         esac
         break
       done
+      ;;
+    npm | pnpm | yarn | bun | cargo | poetry)
+      [ "$(first_nonflag "${args[@]}")" = publish ] && ask "$name publish"
+      ;;
+    twine) [ "$(first_nonflag "${args[@]}")" = upload ] && ask "twine upload" ;;
+    gem | docker) [ "$(first_nonflag "${args[@]}")" = push ] && ask "$name push" ;;
+    helm)
+      case "$(first_nonflag "${args[@]}")" in upgrade | install | rollback | uninstall) ask "helm $(first_nonflag "${args[@]}")" ;; esac
+      ;;
+    fly | flyctl) [ "$(first_nonflag "${args[@]}")" = deploy ] && ask "$name deploy" ;;
+    vercel | netlify)
+      for ka in "${args[@]}"; do
+        case "$ka" in --prod | --production) ask "$name production deploy"; break ;; esac
+      done
+      ;;
+    gh)
+      local -a gp=()
+      local gl
+      while IFS= read -r gl; do gp+=("$gl"); done < <(nonflags "${args[@]}")
+      case "${gp[0]:-} ${gp[1]:-}" in
+        "pr merge") ask "gh pr merge" ;;
+        "pr create") ask "gh pr create (opens a pull request).$(gate_note)" ;;
+        "release create" | "release delete" | "release edit" | "repo delete") ask "gh ${gp[0]} ${gp[1]}" ;;
+      esac
       ;;
     dropdb) block "dropdb" ;;
     psql | mysql | mariadb | sqlite3 | mongosh)
@@ -541,4 +636,8 @@ analyze() {
 }
 
 analyze "$cmd" 0
+if [ -n "$ASK_REASON" ]; then
+  jq -nc --arg r "ultron guard: $ASK_REASON needs your approval (standards: no push, merge, tag, publish or deploy without it)." \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
+fi
 exit 0

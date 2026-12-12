@@ -4,7 +4,7 @@ description: Use when work is ready to commit and open a pull request. Runs the 
 ---
 # Commit and pull request
 
-1. Apply `verify`. Do not proceed on failures.
+1. Apply `verify`, then run `${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh status`. Do not proceed on failures. If verify or review is stale or missing for the code being committed, run `/ultron:ship` first, or tell the user which gate is missing and why you are continuing. The push and PR prompts list stale gates.
 2. Check `git status`: no secrets, build output, or unrelated files. Stage specific files.
 3. Branch off the default branch if currently on it. Use a descriptive name.
 4. Write commits with a clear imperative subject and a body explaining why. Match the repo's existing convention.

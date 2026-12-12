@@ -12,4 +12,4 @@ description: Use before merging changes that touch auth, input handling, data, d
 6. Report findings as BLOCKER / SHOULD FIX / NIT with file:line and a concrete fix. Do not report speculative issues as facts.
 
 Output: findings as BLOCKER / SHOULD FIX / NIT with file:line and a concrete fix, and a note of what was not checked.
-Done when: no BLOCKER is open, and any area you could not check (tool missing, no access) is stated.
+Done when: no BLOCKER is open (then record it: `${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh pass security`), and any area you could not check (tool missing, no access) is stated.

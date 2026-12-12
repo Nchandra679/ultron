@@ -1,11 +1,29 @@
 #!/usr/bin/env bash
 # PostToolUse hook: run a formatter if one is available for the edited file.
+# A formatter that fails (usually a syntax error in the file) exits 2 so the model sees why,
+# instead of the failure being swallowed. A missing formatter is silently skipped.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
+command -v jq >/dev/null 2>&1 || exit 0
 f=$(jq -r '.tool_input.file_path // ""' 2>/dev/null)
 { [ -z "$f" ] || [ ! -f "$f" ]; } && exit 0
+
+# fmt <tool> <args...>: run it if installed; show its output (first lines) when it fails.
+fmt() {
+  local tool=$1 out
+  command -v "$tool" >/dev/null 2>&1 || return 0
+  if ! out=$("$@" 2>&1); then
+    echo "ultron: $tool failed on $f (check for a syntax error):" >&2
+    printf '%s\n' "$out" | head -15 >&2
+    exit 2
+  fi
+}
+
 case "$f" in
-  *.js|*.ts|*.tsx|*.json|*.md) command -v prettier >/dev/null && prettier --write "$f" >/dev/null 2>&1 ;;
-  *.py) command -v ruff >/dev/null && ruff format "$f" >/dev/null 2>&1 ;;
-  *.go) command -v gofmt >/dev/null && gofmt -w "$f" ;;
+  *.js | *.jsx | *.ts | *.tsx | *.json | *.md) fmt prettier --write "$f" ;;
+  *.py) fmt ruff format "$f" ;;
+  *.go) fmt gofmt -w "$f" ;;
+  *.rs) fmt rustfmt "$f" ;;
+  *.sh) fmt shfmt -w "$f" ;;
+  *.tf | *.tfvars) fmt terraform fmt "$f" ;;
 esac
 exit 0

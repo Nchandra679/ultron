@@ -5,6 +5,22 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.6.0]
+
+### Added
+- Guard approval prompts: `git push`, `git tag` (create/delete), pushing tags, `git commit --no-verify`, `git push --no-verify`, `git clean -f`, `gh pr create|merge`, `gh release create|delete|edit`, `gh repo delete`, `npm|pnpm|yarn|bun|cargo|poetry publish`, `twine upload`, `gem push`, `docker push`, `terraform|tofu apply`, mutating `kubectl`, `helm upgrade|install|rollback|uninstall`, `fly deploy` and `vercel --prod` now return a permission `ask` instead of relying on the model remembering the standards. A `block` still wins.
+- `scripts/gate.sh`: records when verify, review and security last passed for the exact code (git tree fingerprint kept in `.git/ultron/`, nothing to commit or ignore). `gate.sh run verify` runs the build/lint/test commands from `.ultron/project.md` and records only on success. Gates apply only in repos with `.ultron/project.md`; `ULTRON_GATES=off` disables.
+- Stop hook: blocks finishing while code edited in this session has not passed verify (one nudge, no loops).
+- `git push` and `gh pr create` prompts name any stale gates.
+- `scripts/test-guard.sh` (PreToolUse): asks before an edit to a test file adds a skip/only/xfail/ignore marker, removes assertions, or removes test cases. `ULTRON_TEST_GUARD=off` disables.
+- Optional `require-plan: on` in `.ultron/project.md`: edits prompt until `/ultron:plan` is approved (`gate.sh plan approve|skip`) for the branch.
+- Formatter hook: also runs rustfmt, shfmt and `terraform fmt`; a formatter that fails now exits 2 with its message instead of being swallowed.
+- Tests: `tests/gate.test.sh`, `tests/test-guard.test.sh`, more guard and post-edit cases.
+
+### Changed
+- `verify`, `security`, `plan`, `pr` and `/ultron:ship` record or check gate state.
+- Existing guard cases for plain `git push` now expect a prompt.
+
 ## [0.5.0]
 
 ### Added

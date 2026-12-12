@@ -7,6 +7,7 @@
 #   - silent outside a git repo; ignores a symlinked .ultron or project.md; never fails the session
 #   - on startup, resume and compact adds a one-line repo status (branch, uncommitted work, draft
 #     requirements, proposed ADRs, suggested next command) computed from local git and .ultron/ only
+#   - except on resume, adds the most relevant lessons from .ultron/memory.md (see recall.sh)
 #   - on compact, also re-injects the handoff saved by the PreCompact hook (see handoff.sh)
 # HARNESS_HOOK_PROFILE=off disables everything; ULTRON_STATUS=off disables just the status line.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
@@ -169,11 +170,17 @@ fi
 [ -z "$project" ] && project=$(nudge_text)
 status=$(status_line)
 
+# Lessons from earlier sessions (.ultron/memory.md). Not on resume: that conversation already has them.
+memory=''
+case "$source" in resume) ;; *) memory=$("$(cd "$(dirname "$0")" && pwd)/recall.sh" render "$root" 2>/dev/null) ;; esac
+
 # After a compaction, put back the handoff saved by the PreCompact hook (scripts/handoff.sh).
 handoff=''
 [ "$source" = compact ] && handoff=$("$(cd "$(dirname "$0")" && pwd)/handoff.sh" render "$root" "$session_id" 2>/dev/null)
 
 out=$project
+[ -n "$memory" ] && out="${out:+$out
+}$memory"
 [ -n "$status" ] && out="${out:+$out
 }$status"
 [ -n "$handoff" ] && out="${out:+$out

@@ -187,7 +187,7 @@ hook_edit() {
   local input f sid
   input=$(cat)
   f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
-  case "$f" in */.ultron/* | *.md | *.markdown | *.txt) exit 0 ;; esac
+  case "$f" in */.ultron/* | *.md | *.markdown) exit 0 ;; esac
   sid=$(safe_key "$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)")
   setup "$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)" enabled || exit 0
   mkdir -p "$GD/edited" 2>/dev/null || exit 0
@@ -219,7 +219,7 @@ hook_plan() {
   setup "$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)" enabled || exit 0
   [ "$(pvalue require-plan)" = on ] || exit 0
   f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
-  case "$f" in */.ultron/* | *.md | *.markdown | *.txt) exit 0 ;; esac
+  case "$f" in */.ultron/* | *.md | *.markdown) exit 0 ;; esac
   branch=$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
   key=$(safe_key "$branch")
   [ -f "$GD/plans/$key" ] && exit 0

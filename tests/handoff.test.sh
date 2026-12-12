@@ -125,6 +125,22 @@ check "render: multi-byte newest note kept" 0 "$(has "$body" 'm15 ')"
 check "render: multi-byte output within cap" 0 "$([ "$(printf '%s' "$body" | tail -n +2 | wc -c | tr -d ' ')" -le 2501 ] && echo 0 || echo 1)"
 h note clear >/dev/null
 
+# stale lock is broken; long file names do not starve the notes; no temp files left
+mkdir "$gd/notes/.lock" && touch -t 202001010000 "$gd/notes/.lock"
+h note add "after stale lock" >/dev/null
+check "note add: stale lock is broken" 0 "$(has "$(h note show)" 'after stale lock')"
+check "note add: lock released" 1 "$([ -d "$gd/notes/.lock" ] && echo 0 || echo 1)"
+h note clear >/dev/null
+longdir=$(printf 'd%.0s' $(seq 1 150))
+mkdir -p "$longdir"
+for i in 1 2 3 4 5 6 7 8; do echo x >"$longdir/f$i.txt"; done
+h note add "keep me" >/dev/null
+pre auto >/dev/null
+check "render: long file names still leave room for notes" 0 "$(has "$(h render "$repo")" 'keep me')"
+rm -rf "$longdir"
+h note clear >/dev/null
+check "precompact: no temp files left behind" 0 "$([ -z "$(ls "$gd" | grep -E '^handoff\.[A-Za-z0-9]{6}(\.tmp)?$')" ] && echo 0 || echo 1)"
+
 # size cap on what gets injected
 for i in $(seq 1 15); do h note add "$(printf 'n%02d ' "$i")$(printf 'y%.0s' $(seq 1 230))" >/dev/null; done
 pre auto >/dev/null

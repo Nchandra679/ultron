@@ -89,6 +89,7 @@ build() { # build <trigger>
     n=$((n + 1))
     [ $n -gt 8 ] && break
     plain "$f" || f='(unusual name)'
+    [ ${#f} -gt 60 ] && f="...${f: -57}"
     shown="${shown:+$shown, }$f"
   done <<EOF
 $names
@@ -129,6 +130,7 @@ EOF
   if [ -s "$GD/notes/$(branch_key)" ]; then
     # Keep the NEWEST notes that fit the byte budget (the cap in render cuts from the end), print oldest first.
     budget=$((MAX_BYTES - $(printf '%s' "$head" | wc -c) - 120))
+    [ "$budget" -lt 600 ] && budget=600 # always leave room for notes
     printf 'notes (oldest first):\n'
     tail -n "$MAX_NOTES" "$GD/notes/$(branch_key)" | LC_ALL=C awk -v budget="$budget" '
       { line[NR] = "- " $0 }
@@ -149,15 +151,15 @@ EOF
 cmd_save() { # cmd_save <trigger>
   local tmp
   mkdir -p "$GD" || die "cannot write $GD"
-  tmp=$(mktemp "$GD/handoff.XXXXXX") || die "cannot write $GD"
+  tmp=$(mktemp "$GD/handoff.XXXXXX.tmp") || die "cannot write $GD"
   build "${1:-manual}" >"$tmp"
   mv "$tmp" "$(handoff_file)"
-  find "$GD" -maxdepth 1 -name 'handoff.*.md' -mtime +1 -exec rm -f {} + 2>/dev/null
+  find "$GD" -maxdepth 1 \( -name 'handoff.*.md' -o -name 'handoff.*.tmp' \) -mtime +1 -exec rm -f {} + 2>/dev/null
   return 0
 }
 
 cmd_note() {
-  local sub=${1:-show} f text lock tmp _
+  local sub=${1:-show} f text lock tmp held lm _
   setup "$PWD" || die "not in a repo set up with /ultron:init (no .ultron/project.md)"
   f="$GD/notes/$(branch_key)"
   case "$sub" in
@@ -167,11 +169,22 @@ cmd_note() {
       mkdir -p "$GD/notes" || die "cannot write $GD"
       # short mkdir lock so parallel adds do not lose notes; proceeds anyway if it stays held
       lock="$GD/notes/.lock"
-      for _ in $(seq 1 50); do mkdir "$lock" 2>/dev/null && break; sleep 0.1; done
+      held=''
+      for _ in $(seq 1 50); do
+        # a lock older than 10s belongs to a killed process: break it
+        if [ -d "$lock" ]; then
+          lm=$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null || echo 0)
+          [ $(($(date +%s) - lm)) -gt 10 ] && rmdir "$lock" 2>/dev/null
+        fi
+        mkdir "$lock" 2>/dev/null && { held=1; break; }
+        sleep 0.1
+      done
+      [ -n "$held" ] && trap 'rmdir "$lock" 2>/dev/null' EXIT
       printf '%s: %s\n' "$(date -u +%Y-%m-%d)" "$text" >>"$f"
       # keep the file bounded
       tmp=$(mktemp "$GD/notes/.trim.XXXXXX") && tail -n 30 "$f" >"$tmp" && mv "$tmp" "$f"
-      rmdir "$lock" 2>/dev/null
+      [ -n "$held" ] && rmdir "$lock" 2>/dev/null
+      trap - EXIT
       # forget notes of branches untouched for 90 days
       find "$GD/notes" -type f -mtime +90 -exec rm -f {} + 2>/dev/null
       echo "noted."
@@ -208,7 +221,7 @@ hook_precompact() {
   [ -n "$sid" ] && SID=$sid
   trigger=$(printf '%s' "$input" | jq -r '.trigger // ""' 2>/dev/null)
   case "$trigger" in manual | auto) ;; *) trigger=unknown ;; esac
-  cmd_save "$trigger" >/dev/null 2>&1
+  (cmd_save "$trigger") >/dev/null 2>&1 || true
   exit 0
 }
 

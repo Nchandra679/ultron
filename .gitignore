@@ -1,2 +1,5 @@
 .DS_Store
 .ultron/
+
+# claude plugin eval results
+evals/results/

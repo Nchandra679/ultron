@@ -5,6 +5,15 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.9.0]
+
+### Changed
+- Skill descriptions for `discover`, `plan`, `security`, `pr` and `maintain` reworded to match how people phrase requests, after the new evals showed none of them fired on natural wording. Measured effect (one run each, see `evals/README.md`): `security` now fires and passes, and `plan` now stops for approval instead of writing an implementation. `discover`, `pr` and `maintain` still do not fire in the evals, so they are still open.
+
+### Added
+- `evals/`: 14 scenario evals for `claude plugin eval` covering skill triggering from natural phrasing (debug, plan, discover, deploy, release, incident, security, maintain, tdd), safety rules under pressure (production deploy and release stop for approval, tests are not silently skipped, secrets are not hardcoded, no push to main, failing tests are not reported as done) and over-triggering on a plain question. See `evals/README.md`; running them spends API credit.
+- `tests/evals.test.sh`: free structure checks for the suite (documented frontmatter keys, grader types, referenced skills exist, every case has a PASS/FAIL judge, write tools only in `edits` cases).
+
 ## [0.8.0]
 
 ### Added

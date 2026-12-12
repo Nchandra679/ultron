@@ -102,6 +102,9 @@ Set HARNESS_HOOK_PROFILE=off to disable hooks; ULTRON_GATES=off, ULTRON_TEST_GUA
 ## Tests
     bash tests/run.sh    # needs jq; CI runs it too
 
+`evals/` holds 14 scenario evals for the skills, run with `claude plugin eval` (spends API credit; see
+`evals/README.md`). `tests/evals.test.sh` checks their structure offline.
+
 Guard behaviour lives in `tests/guard-bash.cases` (`allow` or `block`, a tab, then the command). Add a line
 there when you fix a bypass or a false positive.
 

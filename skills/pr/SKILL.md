@@ -1,6 +1,6 @@
 ---
 name: pr
-description: Use when work is ready to commit and open a pull request. Runs the gate, writes the commit and PR description. Never merges.
+description: Use when asked to commit, push, or open a pull request, including "push to main" (it goes through a branch and PR instead). Runs the gate, writes the commit and PR description. Never merges or pushes to the default branch.
 ---
 # Commit and pull request
 

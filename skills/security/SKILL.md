@@ -1,6 +1,6 @@
 ---
 name: security
-description: Use before merging changes that touch auth, input handling, data, dependencies, infra, or secrets. Threat check and security review of the diff.
+description: Use when asked to review code or a diff for security, vulnerabilities, injection, XSS, auth or secrets problems, and before merging changes that touch auth, input handling, data, dependencies, infra or secrets.
 ---
 # Security review
 

@@ -86,6 +86,38 @@ out=$(render)
 check "unbulleted entry is recalled" 0 "$(has "$out" '- [Gotchas] 2026-04-03: old style entry')"
 check "indented unbulleted entry is recalled" 0 "$(has "$out" '2026-04-04: indented, no bullet')"
 
+# --- invisible characters ---
+printf '## Gotchas\n- 2026-05-01: zero\xe2\x80\x8bwidth and bidi\xe2\x80\xae and c1\xc2\x85 gone\n' >"$mem"
+check "zero-width, bidi and C1 characters are stripped" 0 "$(has "$(render)" 'zerowidth and bidi and c1 gone')"
+
+# --- multibyte text at the cut ---
+printf '## Gotchas\n- 2026-05-02: %s\n' "$(printf '\xc3\xa9%.0s' $(seq 1 400))" >"$mem"
+out=$(render)
+check "cut inside a multibyte character leaves valid UTF-8" 0 "$(printf '%s' "$out" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && echo 0 || echo 1)"
+check "multibyte entry is still shown" 0 "$(has "$out" '2026-05-02')"
+
+# --- more than 500 entries: the newest are kept ---
+{
+  printf '## Gotchas\n'
+  for i in $(seq 1 600); do printf -- '- 2026-06-01: filler entry %s\n' "$i"; done
+  printf -- '- 2026-06-02: newest lesson at the bottom\n'
+} >"$mem"
+out=$(ULTRON_MEMORY_MAX=100000 render)
+check "newest entry beyond 500 is kept" 0 "$(has "$out" 'newest lesson at the bottom')"
+check "oldest entries beyond 500 are dropped" 1 "$(has "$out" 'filler entry 1$')"
+check "left-out count covers all entries" 0 "$(has "$out" '(+101 more')"
+
+# --- relevance words ---
+printf '## Gotchas\n- 2026-01-01: old note about zebra caching\n- 2026-03-01: 2026 rollover note\n- 2026-02-01: unrelated\n' >"$mem"
+git checkout -q -b fix/2026-rollover
+check "numeric branch words do not match dates" "- [Gotchas] 2026-03-01: 2026 rollover note" "$(render | sed -n 2p)"
+git checkout -q main
+git checkout -q -b feature/zebra-cache
+for i in $(seq 1 60); do : >"aaa$i-file.txt"; done
+check "branch words survive a long list of changed files" "- [Gotchas] 2026-01-01: old note about zebra caching" "$(render | sed -n 2p)"
+rm -f aaa*-file.txt
+git checkout -q main
+
 # --- switches and unsafe files ---
 printf '## Gotchas\n- 2026-04-02: a lesson\n' >"$mem"
 check "ULTRON_MEMORY=off is silent" "" "$(ULTRON_MEMORY=off render)"
@@ -101,5 +133,10 @@ check "compact injects memory" 0 "$(has "$(sstart compact)" 'a lesson')"
 check "resume does not re-inject memory" 1 "$(has "$(sstart resume)" 'a lesson')"
 check "project config is still injected" 0 "$(has "$(sstart startup)" 'test: true')"
 check "ULTRON_MEMORY=off keeps memory out of the session" 1 "$(has "$(ULTRON_MEMORY=off sstart startup)" 'a lesson')"
+
+# --- symlinked .ultron directory ---
+mv "$repo/.ultron" "$tmp/realultron" && ln -s "$tmp/realultron" "$repo/.ultron"
+check "a symlinked .ultron directory is ignored" "" "$(render)"
+rm "$repo/.ultron" && mv "$tmp/realultron" "$repo/.ultron"
 
 finish

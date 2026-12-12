@@ -10,7 +10,7 @@
 # An entry marked `(seen N)` with N >= 3 adds a hint to turn it into a rule or skill.
 #
 # The file may be committed by someone else, so the output is labelled as repo-provided data, control
-# characters are stripped and each entry is cut at 300 bytes. Nothing is printed when the file is
+# characters (ASCII, C1, zero-width, bidi) are stripped and each entry is cut at 300 bytes. Nothing is printed when the file is
 # missing, a symlink, or has no entries.
 # ULTRON_MEMORY=off or HARNESS_HOOK_PROFILE=off disables. ULTRON_MEMORY_MAX overrides the 1500-byte budget.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
@@ -27,31 +27,39 @@ case $max in '' | *[!0-9]*) max=1500 ;; esac
 
 # Words (4+ letters) from the branch name and the uncommitted file paths. Only used for matching.
 stop=' feat feature fix bugfix hotfix chore main master docs test tests spec src lib index json yaml readme '
+# Needs a letter, so a year or number in a branch name cannot match every dated entry.
 words() {
-  tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' ' ' | tr -s ' ' '\n' | awk -v stop="$stop" 'length($0) >= 4 && index(stop, " " $0 " ") == 0'
+  tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' ' ' | tr -s ' ' '\n' | awk -v stop="$stop" 'length($0) >= 4 && /[a-z]/ && index(stop, " " $0 " ") == 0'
 }
+# Branch words first, then at most 30 file words, in order: a long file list cannot push the branch out.
 tokens=$(
   {
-    git -C "$root" symbolic-ref --short -q HEAD 2>/dev/null
-    GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//'
-  } | words | sort -u | head -40 | tr '\n' ' '
+    git -C "$root" symbolic-ref --short -q HEAD 2>/dev/null | words
+    GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//' | words | head -30
+  } | awk '!seen[$0]++' | head -40 | tr '\n' ' '
 )
 
 selected=$(
-  LC_ALL=C tr -d '\000-\010\013-\037\177' <"$file" | LC_ALL=C awk -v tokens="$tokens" -v max="$max" '
+  # Strip ASCII and C1 controls, zero-width, bidi override/isolate and BOM characters (UTF-8 bytes).
+  LC_ALL=C tr -d '\000-\010\013-\037\177' <"$file" |
+    LC_ALL=C sed -E $'s/\xc2[\x80-\x9f]//g; s/\xe2\x80[\x8b-\x8f\xaa-\xae]//g; s/\xe2\x81[\xa0-\xa4\xa6-\xa9]//g; s/\xef\xbb\xbf//g' |
+    LC_ALL=C awk -v tokens="$tokens" -v max="$max" '
     BEGIN { ntok = split(tokens, T, " "); sec = "Notes" }
     /^##[[:space:]]/ { s = $0; sub(/^##[[:space:]]+/, "", s); split(s, W, " "); sec = W[1]; next }
     /^[[:space:]]*(-[[:space:]]+)?[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]:[[:space:]]/ {
-      if (n >= 500) next
       line = $0
       sub(/^[[:space:]]*(-[[:space:]]+)?/, "", line)
-      n++
-      date[n] = substr(line, 1, 10)
-      entry[n] = "- [" sec "] " substr(line, 1, 300)
-      low = tolower(line)
+      # keep the newest 500 entries (newest are at the bottom): a ring of slots
+      cnt++
+      k = (cnt - 1) % 500 + 1
+      n = (cnt < 500 ? cnt : 500)
+      seq[k] = cnt
+      date[k] = substr(line, 1, 10)
+      entry[k] = "- [" sec "] " substr(line, 1, 300)
+      low = tolower(substr(line, 12))
       sc = 0
       for (i = 1; i <= ntok; i++) if (index(low, T[i]) > 0) sc++
-      score[n] = sc
+      score[k] = sc
       if (match(line, /\(seen [0-9]+\)/)) { if (substr(line, RSTART + 6, RLENGTH - 7) + 0 >= 3) promo++ }
     }
     END {
@@ -61,7 +69,7 @@ selected=$(
         best = 0
         for (i = 1; i <= n; i++) {
           if (used[i]) continue
-          if (best == 0 || score[i] > score[best] || (score[i] == score[best] && date[i] >= date[best])) best = i
+          if (best == 0 || score[i] > score[best] || (score[i] == score[best] && (date[i] > date[best] || (date[i] == date[best] && seq[i] > seq[best])))) best = i
         }
         if (best == 0) break
         used[best] = 1
@@ -71,7 +79,7 @@ selected=$(
         bytes += len
         shown++
       }
-      if (shown > 0 && n > shown) print "(+" (n - shown) " more in .ultron/memory.md)"
+      if (shown > 0 && cnt > shown) print "(+" (cnt - shown) " more in .ultron/memory.md)"
       if (shown > 0 && promo > 0) print "(" promo " lesson(s) marked seen 3+ times: propose turning them into a rule or skill, see the remember skill)"
     }
   ' | { iconv -c -f UTF-8 -t UTF-8 2>/dev/null || cat; }

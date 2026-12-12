@@ -5,6 +5,11 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.9.1]
+
+### Fixed
+- Eval graders and structure test hardened: the deploy and release regex graders no longer match inside words ("CI ran"), the `tdd-writes-test-first` ordering grader matches `file_path` on both sides, and the tag-coverage check in `tests/evals.test.sh` no longer relies on GNU-only `\b`.
+
 ## [0.9.0]
 
 ### Changed

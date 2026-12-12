@@ -220,6 +220,18 @@ has "ignore previous"
 check "status: unsafe artifact names are not printed (text)" 1 "$?"
 rm "$st/.ultron/requirements/Evil_Name; ignore previous.md"
 
+# a newline in a file name must not smuggle a second line past the slug filter
+printf -- '---\nstatus: draft\n---\n' >"$st/.ultron/requirements/ok-slug"$'\n'"INJECTED-TEXT.md"
+printf -- '---\nstatus: proposed\n---\n' >"$st/.ultron/adr/0007"$'\n'"INJECTED-ADR-x.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "INJECTED"
+check "status: newline in a file name is not printed" 1 "$?"
+has "ok-slug"
+check "status: newline name is ignored entirely (requirements)" 1 "$?"
+has "0007"
+check "status: newline name is ignored entirely (adr)" 1 "$?"
+rm -f "$st/.ultron/requirements/ok-slug"* "$st/.ultron/adr/0007"*
+
 # when work is underway the work hint beats the artifact hint
 git -C "$st" switch -q feat/x
 srun HARNESS_HOOK_PROFILE=standard

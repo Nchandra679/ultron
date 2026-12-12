@@ -48,10 +48,10 @@ artifacts() {
     name=$(basename "$f" .md)
     if [ "$3" = adr ]; then
       id=${name%%-*}
-      printf '%s' "$id" | grep -Eq '^[0-9]{4}$' || continue
+      case $id in [0-9][0-9][0-9][0-9]) ;; *) continue ;; esac
     else
       id=$name
-      printf '%s' "$id" | grep -Eq '^[a-z0-9-]+$' || continue
+      case $id in '' | *[!a-z0-9-]*) continue ;; esac
     fi
     [ "$(fm_status "$f")" = "$2" ] && out="$out $id"
   done

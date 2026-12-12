@@ -68,6 +68,12 @@ branch_key() {
 handoff_file() { printf '%s/handoff.%s.md' "$GD" "$(safe_key "$SID")"; }
 
 # plain file names only; anything odd is not echoed back into the model's context
+# mtime in epoch seconds, 0 if the path is gone. GNU stat first: on Linux `stat -f` is filesystem
+# status and prints multi-line text to stdout, so it must not be the fallback for a vanished path.
+mtime() {
+  if stat -c %Y / >/dev/null 2>&1; then stat -c %Y "$1" 2>/dev/null || echo 0
+  else stat -f %m "$1" 2>/dev/null || echo 0; fi
+}
 plain() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._/@+-]+$'; }
 
 build() { # build <trigger>
@@ -173,11 +179,11 @@ cmd_note() {
       for _ in $(seq 1 50); do
         # a lock older than 10s belongs to a killed process: break it
         if [ -d "$lock" ]; then
-          lm=$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null || echo 0)
+          lm=$(mtime "$lock")
           # mv is atomic: of several breakers only one wins, and a lock someone just retaken is never removed
           if [ $(($(date +%s) - lm)) -gt 10 ] && mv "$lock" "$lock.stale.$$" 2>/dev/null; then
             # re-check what was actually moved: if it was a lock taken meanwhile, put it back
-            lm=$(stat -c %Y "$lock.stale.$$" 2>/dev/null || stat -f %m "$lock.stale.$$" 2>/dev/null || echo 0)
+            lm=$(mtime "$lock.stale.$$")
             if [ $(($(date +%s) - lm)) -gt 10 ]; then rmdir "$lock.stale.$$" 2>/dev/null
             else mv "$lock.stale.$$" "$lock" 2>/dev/null || rmdir "$lock.stale.$$" 2>/dev/null; fi
           fi

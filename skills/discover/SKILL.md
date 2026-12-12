@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Use at the start of a feature or vague request. Turns an idea into clear requirements with acceptance criteria before any design or code.
+description: Use when the user describes a feature, idea or vague need ("we need better search", "users want X", "improve Y") before any design or code. Turns it into requirements with testable acceptance criteria.
 ---
 # Discover: requirements
 

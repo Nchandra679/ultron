@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Use before any non-trivial change. Produces a short written plan with scope, steps, risks, and test strategy before touching code.
+description: Use before implementing any feature or non-trivial change ("add X", "build Y", "migrate Z"), even if the user just says to do it. Produces a short plan with scope, steps, risks and verification, and waits for approval before touching code.
 ---
 # Plan first
 

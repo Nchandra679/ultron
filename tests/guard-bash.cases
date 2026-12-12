@@ -187,3 +187,27 @@ block@main	git push origin @
 block@main	git push -u origin HEAD
 allow	git push origin HEAD
 allow@main	git push origin HEAD:feature
+
+# --- parent-directory deletes: the directory itself is dangerous, a named path below it is not ---
+block	rm -rf ..
+block	rm -rf ../..
+block	rm -rf ../
+block	rm -rf ../*
+block	rm -rf ../../*
+allow	rm -rf ../build
+allow	rm -rf ../dist/old
+allow	rm -rf ../../tmp-out
+
+# --- kubectl: only the resource type decides ---
+block	kubectl delete ns,pod foo
+block	kubectl delete -n kube-system namespace foo
+block	kubectl delete --all namespaces
+allow	kubectl delete pod -n ns
+allow	kubectl delete pod ns
+allow	kubectl delete -n namespace deployment web
+allow	kubectl delete -f ns.yaml
+
+# --- multibyte text and long comments ---
+block	echo héllo; rm -rf /
+allow	echo "héllo wörld" # rm -rf /
+allow	echo 'héllo $(rm -rf /)'

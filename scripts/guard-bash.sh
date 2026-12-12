@@ -72,10 +72,14 @@ analyze_sub() {
 is_dangerous_rm_target() {
   local t=$1
   while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do t=${t%/}; done
+  # Parent directories themselves (.., ../.., ../*) are dangerous; a named path below one
+  # (../build) is an ordinary cleanup.
+  [[ $t =~ ^(\.\./)*\.\.$ ]] && return 0
+  [[ $t =~ ^(\.\./)+\*$ ]] && return 0
   # The quoted ~ and $HOME are literal: the guard sees the command text before the shell expands it.
   # shellcheck disable=SC2088
   case "$t" in
-    / | '/*' | '~' | '~/*' | '$HOME' | '$HOME/*' | '${HOME}' | '${HOME}/*' | .. | ../*) return 0 ;;
+    / | '/*' | '~' | '~/*' | '$HOME' | '$HOME/*' | '${HOME}' | '${HOME}/*') return 0 ;;
     /bin | /boot | /dev | /etc | /lib | /opt | /sbin | /usr | /var | /System | /Library | \
       /Applications | /Users | /home | /private | /root) return 0 ;;
   esac
@@ -240,12 +244,26 @@ check_segment() {
       done
       ;;
     kubectl | oc)
-      local seen=0 a
+      # After `delete`, the first argument that is not a flag (or a flag's value) is the
+      # resource type; only that one is checked, so `delete pod -n ns` is not a namespace delete.
+      local seen=0 skip=0 a
       for a in "${args[@]}"; do
-        if [ $seen -eq 1 ]; then
-          case "$a" in ns | namespace | namespaces) block "$name delete namespace" ;; esac
+        if [ $seen -eq 0 ]; then
+          [ "$a" = delete ] && seen=1
+          continue
         fi
-        [ "$a" = delete ] && seen=1
+        if [ $skip -eq 1 ]; then skip=0; continue; fi
+        case "$a" in
+          -n | --namespace | -f | --filename | -l | --selector | -o | --output | --context | --cluster | --user | --kubeconfig | -s | --server | --field-selector | --grace-period | --timeout)
+            skip=1
+            continue
+            ;;
+          -*) continue ;;
+        esac
+        case ",$a," in
+          *,ns,* | *,namespace,* | *,namespaces,*) block "$name delete namespace" ;;
+        esac
+        break
       done
       ;;
     dropdb) block "dropdb" ;;
@@ -342,50 +360,90 @@ analyze() {
   # Run the text of a $(...) or `...` found inside double quotes (the shell still executes it).
   # Sets SUBST_END to the index of the closing character, or n when there is none.
   analyze_dq_subst() {
-    local open=$1 p ch qq='' dp=1 body
+    # Scans by jumping to the next interesting character instead of walking every character:
+    # bash 3.2 copies the whole string for each ${s:i:1}, which made long commands very slow.
+    local open=$1 t off step pre adv ch qq='' dp=1 body start
     SUBST_END=$n
     if [ "$open" = '`' ]; then
-      p=$((i + 1))
-      while [ $p -lt "$n" ]; do
-        ch=${s:$p:1}
-        if [ "$ch" = '\' ]; then p=$((p + 2)); continue; fi
-        if [ "$ch" = '`' ]; then SUBST_END=$p; break; fi
-        p=$((p + 1))
-      done
-      body=${s:$((i + 1)):$((SUBST_END - i - 1))}
+      start=$((i + 1))
     else
-      p=$((i + 2))
-      while [ $p -lt "$n" ]; do
-        ch=${s:$p:1}
-        if [ "$qq" = "'" ]; then
-          [ "$ch" = "'" ] && qq=''
-        elif [ "$qq" = '"' ]; then
-          if [ "$ch" = '\' ]; then p=$((p + 1)); elif [ "$ch" = '"' ]; then qq=''; fi
-        else
-          case "$ch" in
-            '\') p=$((p + 1)) ;;
-            "'") qq="'" ;;
-            '"') qq='"' ;;
-            '(') dp=$((dp + 1)) ;;
-            ')')
-              dp=$((dp - 1))
-              if [ $dp -eq 0 ]; then SUBST_END=$p; break; fi
-              ;;
-          esac
-        fi
-        p=$((p + 1))
-      done
-      body=${s:$((i + 2)):$((SUBST_END - i - 2))}
+      start=$((i + 2))
     fi
+    t=${s:$start}
+    off=$start
+    while [ -n "$t" ]; do
+      if [ "$open" = '`' ]; then
+        pre=${t%%[\\\`]*}
+      elif [ "$qq" = "'" ]; then
+        pre=${t%%\'*}
+      elif [ "$qq" = '"' ]; then
+        pre=${t%%[\"\\]*}
+      else
+        pre=${t%%[\'\"\\()]*}
+      fi
+      adv=${#pre}
+      [ "$adv" -ge "${#t}" ] && break
+      ch=${t:$adv:1}
+      step=$((adv + 1))
+      if [ "$open" = '`' ]; then
+        if [ "$ch" = '\' ]; then step=$((step + 1)); else SUBST_END=$((off + adv)); break; fi
+      elif [ "$qq" = "'" ]; then
+        qq=''
+      elif [ "$qq" = '"' ]; then
+        if [ "$ch" = '\' ]; then step=$((step + 1)); else qq=''; fi
+      else
+        case "$ch" in
+          '\') step=$((step + 1)) ;;
+          "'") qq="'" ;;
+          '"') qq='"' ;;
+          '(') dp=$((dp + 1)) ;;
+          ')')
+            dp=$((dp - 1))
+            if [ $dp -eq 0 ]; then SUBST_END=$((off + adv)); break; fi
+            ;;
+        esac
+      fi
+      off=$((off + step))
+      t=${t:$step}
+    done
+    body=${s:$start:$((SUBST_END - start))}
     [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
   }
 
+  # Characters that need individual handling outside quotes; everything else is consumed
+  # a whole run at a time (see analyze_dq_subst for why).
+  local special=$'[\'"\\\\ \t\n;|&()`#<]' rest span
+
   while [ $i -lt "$n" ]; do
-    c=${s:$i:1}
-    nx=${s:$((i + 1)):1}
     if [ "$q" = "'" ]; then
-      if [ "$c" = "'" ]; then q=''; else cur+=$c; fi
+      # single quotes: everything up to the closing quote is literal
+      rest=${s:$i}
+      span=${rest%%\'*}
+      cur+=$span
+      i=$((i + ${#span}))
+      [ $i -lt "$n" ] && q=''
+      i=$((i + 1))
+      continue
     elif [ "$q" = '"' ]; then
+      rest=${s:$i}
+      span=${rest%%[\"\\\$\`]*}
+      if [ -n "$span" ]; then
+        cur+=$span
+        i=$((i + ${#span}))
+        [ $i -ge "$n" ] && break
+      fi
+    else
+      rest=${s:$i}
+      span=${rest%%$special*}
+      if [ -n "$span" ]; then
+        cur+=$span
+        inword=1
+        i=$((i + ${#span}))
+        continue
+      fi
+    fi
+    c=${s:$i:1}
+    if [ "$q" = '"' ]; then
       case "$c" in
         '"') q='' ;;
         '\')
@@ -393,6 +451,7 @@ analyze() {
           [ "${s:$i:1}" != $'\n' ] && cur+="${s:$i:1}"
           ;;
         '$')
+          nx=${s:$((i + 1)):1}
           if [ "$nx" = '(' ]; then
             analyze_dq_subst '('
             cur+=${s:$i:$((SUBST_END - i + 1))}
@@ -423,11 +482,13 @@ analyze() {
           ;;
         ';') end_segment ';' ;;
         '|')
+          nx=${s:$((i + 1)):1}
           if [ "$nx" = '|' ]; then i=$((i + 1)); end_segment '||'
           elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '|'
           else end_segment '|'; fi
           ;;
         '&')
+          nx=${s:$((i + 1)):1}
           if [ "$nx" = '>' ] || { [ $inword -eq 1 ] && [[ $cur == *'>' || $cur == *'<' ]]; }; then
             cur+=$c; inword=1
           elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '&&'
@@ -436,12 +497,16 @@ analyze() {
         '(' | ')' | '`') end_segment ';' ;;
         '#')
           if [ $inword -eq 0 ]; then
-            while [ $((i + 1)) -lt "$n" ] && [ "${s:$((i + 1)):1}" != $'\n' ]; do i=$((i + 1)); done
+            # comment: skip to the end of the line (i stops on the last comment character)
+            rest=${s:$i}
+            span=${rest%%$'\n'*}
+            i=$((i + ${#span} - 1))
           else
             cur+=$c
           fi
           ;;
         '<')
+          nx=${s:$((i + 1)):1}
           if [ "$nx" = '<' ] && [ "${s:$((i + 2)):1}" = '<' ]; then
             # herestring: keep a marker word so a shell receiving it can be checked
             flush_word

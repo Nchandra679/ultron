@@ -27,6 +27,13 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
   `sh <<< "..."`), no longer drops the rest of a command after a non-heredoc `<<` (e.g. `$((1<<2))`), runs
   `$(...)`/backticks inside double quotes through the same checks, treats `HEAD`/`@` as the current branch,
   and resolves that branch from `git -C <dir>` and `cd <dir>` instead of only the hook's cwd.
+- guard-bash parses long commands in spans instead of one character at a time (a 100KB command went
+  from ~35s to ~4s on macOS bash 3.2). `rm -rf ../build` is allowed (only `..`, `../..` and `../*` are
+  blocked), and `kubectl delete` only looks at the resource type, so `delete pod -n ns` is allowed.
+- secret-scan assignment check: `pass` must start a name (`bypass` no longer matches), values made only of
+  letters joined by `.`/`-`/`_` (message keys like `meta-csrf-token-name`) are ignored, and the placeholder
+  filter looks at the quoted value rather than the whole line, so a trailing "example" comment no longer
+  hides a real value.
 - secret-scan now also scans markdown for provider keys (assignments are still ignored there).
 - CI: shellcheck failures now fail the build, hook tests run, and `rules/` and `templates/` count as plugin content.
   A version bump now also requires a CHANGELOG.md change.

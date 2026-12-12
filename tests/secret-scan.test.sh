@@ -80,6 +80,19 @@ pre "write placeholder" 0 a.py content 'password = "YOUR_PASSWORD_HERE"'
 pre "no content (e.g. delete)" 0 a.py content ""
 pre "markdown assignment" 0 a.md content "$pw"
 
+# --- identifiers and look-alike names are not secrets ---
+post "camelCase name with message-key value" 0 a.js 'const csrfToken = "meta-csrf-token-name"'
+post "dotted message key" 0 a.js 'token: "auth.token.expired"'
+post "bypass is not pass" 0 a.py 'bypass = "abcd1234efgh5678"'
+
+# --- ...but real values still are, even with look-alike names or trailing comments ---
+post "token with a real-looking value" 2 a.js 'const csrfToken = "aB3dE5gH7jK9mN1p"'
+post "prefixed pass name" 2 a.py 'db_pass = "abcd1234efgh5678"'
+post "bare pass name" 2 a.py 'pass: "abcd1234efgh5678"'
+post "trailing comment does not excuse the value" 2 a.py "$pw  # see the example above"
+post "placeholder in another assignment on the line" 2 a.py "$pw; other = 'YOUR_VALUE_HERE'"
+pre "write: kebab identifier" 0 a.js content 'token: "meta-csrf-token-name"'
+
 # --- non-file / disabled ---
 got=0
 jq -nc '{hook_event_name:"PostToolUse",tool_input:{file_path:"/nonexistent/file"}}' | "$scan" >/dev/null 2>&1 || got=$?

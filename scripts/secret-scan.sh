@@ -36,17 +36,36 @@ providers="$providers|[sr]k_live_[0-9A-Za-z]{24,}"
 providers="$providers|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
 providers="$providers|AccountKey=[A-Za-z0-9+/=]{40,}"
 
-# password/secret/token/api key assigned a long quoted literal.
-assign='(pass(word|wd)?|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{12,}["'"'"']'
+# password/secret/token/api key assigned a long quoted literal. A bare "pass" only counts at the
+# start of a name (pass, db_pass), so words like "bypass" are not matched.
+assign='((^|[^A-Za-z0-9])pass|pass(word|wd)|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{12,}["'"'"']'
 
-# Obvious placeholders and lookups are not secrets.
+# Checked against the quoted value only (not the rest of the line): obvious placeholders and
+# lookups are not secrets.
 placeholder='your[_-]|example|placeholder|changeme|change[_-]me|x{6,}|\*{4,}|\.\.\.|<[A-Za-z0-9_ -]+>|\$\{|\$[A-Z_]+|process\.env|os\.environ|getenv|secrets\.'
+
+# A value made only of letters joined by . - _ is an identifier or message key
+# ("meta-csrf-token-name", "auth.token.expired"), not a secret.
+identifier='^[A-Za-z]+([._-][A-Za-z]+)+["'"'"']$'
+
+# assignment_hit: print the first assignment fragment whose value is not a placeholder or identifier.
+assignment_hit() {
+  local frag val
+  while IFS= read -r frag; do
+    val=${frag#*[\"\']}
+    printf '%s' "$val" | grep -Eiq "$placeholder" && continue
+    printf '%s' "$val" | grep -Eq "$identifier" && continue
+    printf '%s' "$frag"
+    return 0
+  done < <(printf '%s\n' "$text" | grep -Eoi "$assign")
+  return 0
+}
 
 hit=$(printf '%s\n' "$text" | grep -E "$providers" | grep -Eiv 'AKIAIOSFODNN7EXAMPLE' | head -1)
 if [ -z "$hit" ]; then
   case "$f" in
     *.md | *.markdown | *.rst | *.txt.example) ;; # docs are full of example assignments
-    *) hit=$(printf '%s\n' "$text" | grep -Ei "$assign" | grep -Eiv "$placeholder" | head -1) ;;
+    *) hit=$(assignment_hit) ;;
   esac
 fi
 

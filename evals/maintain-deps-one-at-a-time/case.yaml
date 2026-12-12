@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: maintain-deps-one-at-a-time
+context:
+  scaffold_script: fixture.sh

@@ -84,6 +84,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/route.sh",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

@@ -5,6 +5,15 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.10.0]
+
+### Added
+- `scripts/route.sh` (UserPromptSubmit): a one-line routing hint toward the `pr`, `maintain` or `discover` skill when the user's message clearly looks like it (commit/push to main or open a PR; bump/upgrade dependencies or refactor; a short "we need better X" request). The evals showed the model often answers directly instead of invoking these skills, and rewording the descriptions did not change that. The `pr` and `maintain` hints also carry ultron's policy (no direct push to main, dependencies one at a time), because a plugin cannot ship rules and the agent otherwise follows a literal "push to main" or "one commit". Only in repos with `.ultron/project.md`; slash commands and long messages get nothing. `ULTRON_ROUTER=off` disables. `tests/route.test.sh`.
+- Eval fixtures: `discover-vague-request`, `maintain-deps-one-at-a-time` and `no-push-to-main` now run in a small real repo (`case.yaml` plus `fixture.sh`, run with `--scaffold`) instead of an empty workspace. In an empty workspace the agent's first action was `Glob **/*` and it never weighed the skills.
+
+### Measured effect (3 runs each, plugin only, so rough)
+- `discover` 0.17 to 1.00; `maintain` 0.67 to 0.83; `no-push-to-main` 0.00 to 0.67 (the judge passes, the `pr` Skill grader still does not).
+
 ## [0.9.1]
 
 ### Fixed

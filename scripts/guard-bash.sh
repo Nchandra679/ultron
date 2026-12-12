@@ -43,6 +43,15 @@ ask_gates() {
 }
 GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# gate_sub_ask <subcommand>: gate.sh subcommands that record an approval or attestation need the user's OK.
+gate_sub_ask() {
+  case "$1" in
+    trust) ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
+    pass) ask "gate.sh pass (records that verify, review or security passed)" ;;
+  esac
+  return 0
+}
+
 # gate_note: " Gates not current ..." when the repo uses ultron gates and the code changed since
 # verify/review last passed. Empty otherwise.
 gate_note() {
@@ -308,7 +317,7 @@ check_segment() {
 
   case "$name" in
     rm) check_rm "${args[@]}" ;;
-    gate.sh) [ "$(first_nonflag "${args[@]}")" = trust ] && ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
+    gate.sh) gate_sub_ask "$(first_nonflag "${args[@]}")" ;;
     git) check_git "${args[@]}" ;;
     cd | pushd)
       local target
@@ -392,7 +401,7 @@ check_segment() {
       local gi gs=0
       for gi in "${args[@]}"; do
         if [ $gs -eq 1 ]; then
-          [ "$gi" = trust ] && ask "gate.sh trust (approves running the project.md build/lint/test commands)"
+          gate_sub_ask "$gi"
           break
         fi
         case "${gi##*/}" in gate.sh) gs=1 ;; esac

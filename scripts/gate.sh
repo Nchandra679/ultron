@@ -114,14 +114,19 @@ sha256_stdin() {
 # cmds_hash: fingerprint of the build/lint/test commands, so a changed project.md needs fresh approval.
 cmds_hash() {
   local k
-  for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | sha256_stdin
+  local h
+  h=$(for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | sha256_stdin)
+  [ ${#h} -eq 64 ] || return 1 # no usable sha256 tool: fail closed rather than compare empty strings
+  printf '%s\n' "$h"
 }
 
 cmd_trust() {
   setup "$PWD" any || die "not in a git repository"
   [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
   mkdir -p "$GD" || die "cannot write $GD"
-  cmds_hash >"$GD/trusted"
+  local h
+  h=$(cmds_hash) || die "need sha256sum or shasum to record approval"
+  printf '%s\n' "$h" >"$GD/trusted"
   echo "trusted the current build/lint/test commands for this repo."
 }
 
@@ -130,7 +135,9 @@ cmd_run() {
   setup "$PWD" any || die "not in a git repository"
   [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
   local k c out rc ran=0
-  if [ "$(cat "$GD/trusted" 2>/dev/null)" != "$(cmds_hash)" ]; then
+  local want
+  want=$(cmds_hash) || die "need sha256sum or shasum to check approval"
+  if [ "$(cat "$GD/trusted" 2>/dev/null)" != "$want" ]; then
     echo "gate: .ultron/project.md commands have not been approved on this machine (or changed since). They run with your privileges:" >&2
     for k in build lint test; do [ -n "$(pvalue "$k")" ] && echo "  $k: $(pvalue "$k")" >&2; done
     echo "Show them to the user; once they agree run: $SELF trust" >&2

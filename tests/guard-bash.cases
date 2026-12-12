@@ -293,3 +293,7 @@ ask	sh ${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
 allow	bash scripts/gate.sh status
 ask	git commit --no-verif -m "x"
 ask	git push --no-verif origin feature
+ask	scripts/gate.sh pass review
+ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh pass security
+ask	bash scripts/gate.sh pass review
+allow	scripts/gate.sh run verify

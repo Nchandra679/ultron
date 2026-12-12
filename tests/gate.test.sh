@@ -42,6 +42,9 @@ check "status: verify missing at first" 0 "$(g status 2>/dev/null | grep -q 'ver
 g run verify >/dev/null 2>&1; check "run verify is refused until the commands are trusted" 1 "$?"
 g trust >/dev/null 2>&1
 check "trust records a sha256" 64 "$(tr -d '\n' <"$(git rev-parse --absolute-git-dir)/ultron/trusted" | wc -c | tr -d ' ')"
+empty_bin="$tmp/nohash"; mkdir -p "$empty_bin"; ln -s "$(command -v bash)" "$empty_bin/bash"
+for t in git jq cut tr sed grep head cat mkdir cp rm mktemp date wc dirname basename cksum; do p=$(command -v $t) && ln -sf "$p" "$empty_bin/$t"; done
+PATH="$empty_bin" "$gate" run verify >/dev/null 2>&1; check "run verify fails closed without a sha256 tool" 1 "$?"
 g run verify >/dev/null 2>&1; check "run verify passes with a passing test command" 0 "$?"
 check "status: verify fresh after run" 0 "$(g status 2>/dev/null | grep -q 'verify .*fresh' && echo 0 || echo 1)"
 echo x >>a.txt

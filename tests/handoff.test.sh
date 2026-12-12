@@ -45,7 +45,7 @@ printf 'weird\n' >'we ird;name.txt'
 git add new.txt && git commit -q -m "add new" && echo again >>a.txt
 h note add "next: step 2, write the query tests" >/dev/null
 out=$(pre auto); check "precompact exits 0 and prints nothing" "" "$out"
-f="$gd/handoff.md"
+f="$gd/handoff.none.md"
 check "precompact writes handoff.md" 0 "$([ -s "$f" ] && echo 0 || echo 1)"
 body=$(cat "$f")
 check "handoff: trigger" 0 "$(has "$body" 'auto compaction')"
@@ -63,7 +63,7 @@ check "handoff: manual trigger" 0 "$(has "$(cat "$f")" 'manual compaction')"
 git checkout -q main
 
 rm -f "$f"
-check "precompact: non-init repo writes nothing" 0 "$(cd "$tmp/noinit" && pre auto "$tmp/noinit" >/dev/null; [ ! -e "$(git rev-parse --absolute-git-dir)/ultron/handoff.md" ] && echo 0 || echo 1)"
+check "precompact: non-init repo writes nothing" 0 "$(cd "$tmp/noinit" && pre auto "$tmp/noinit" >/dev/null; [ ! -e "$(git rev-parse --absolute-git-dir)/ultron/handoff.none.md" ] && echo 0 || echo 1)"
 HARNESS_HOOK_PROFILE=off pre >/dev/null; check "precompact: profile off writes nothing" 0 "$([ ! -e "$f" ] && echo 0 || echo 1)"
 ULTRON_HANDOFF=off pre >/dev/null; check "precompact: ULTRON_HANDOFF=off writes nothing" 0 "$([ ! -e "$f" ] && echo 0 || echo 1)"
 echo '{}' | "$ho" hook-precompact; check "precompact: empty input exits 0" 0 "$?"
@@ -89,10 +89,23 @@ git checkout -q feature/x
 h note clear >/dev/null
 check "note clear empties the notes" "no notes for this branch" "$(h note show)"
 
+# sessions and branches are kept apart
+git checkout -q feature/x
+h note add "session-a note" >/dev/null
+jq -nc --arg c "$repo" '{cwd:$c,trigger:"auto",session_id:"sA"}' | "$ho" hook-precompact
+check "render: other session sees nothing" "" "$(h render "$repo" sB)"
+check "render: same session sees its handoff" 0 "$(has "$(h render "$repo" sA)" 'session-a note')"
+git checkout -q -b feature/y
+check "render: handoff from another branch is not injected" "" "$(h render "$repo" sA)"
+git checkout -q feature/x
+git branch -q -D feature/y
+h note clear >/dev/null
+
 # size cap on what gets injected
 for i in $(seq 1 15); do h note add "$(printf 'n%02d ' "$i")$(printf 'y%.0s' $(seq 1 230))" >/dev/null; done
 pre auto >/dev/null
 body=$(h render "$repo" | tail -n +2)
+check "render: newest note survives the cap" 0 "$(has "$body" 'n15 ')"
 check "render: output is capped" 0 "$([ "$(printf '%s' "$body" | wc -c | tr -d ' ')" -le 2501 ] && echo 0 || echo 1)"
 
 finish

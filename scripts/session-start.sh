@@ -18,6 +18,7 @@ input=$(cat)
 cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
 [ -z "$cwd" ] && cwd=$PWD
 source=$(printf '%s' "$input" | jq -r '.source // ""' 2>/dev/null)
+session_id=$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)
 root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
 file="$root/.ultron/project.md"
 
@@ -170,7 +171,7 @@ status=$(status_line)
 
 # After a compaction, put back the handoff saved by the PreCompact hook (scripts/handoff.sh).
 handoff=''
-[ "$source" = compact ] && handoff=$("$(cd "$(dirname "$0")" && pwd)/handoff.sh" render "$root" 2>/dev/null)
+[ "$source" = compact ] && handoff=$("$(cd "$(dirname "$0")" && pwd)/handoff.sh" render "$root" "$session_id" 2>/dev/null)
 
 out=$project
 [ -n "$status" ] && out="${out:+$out

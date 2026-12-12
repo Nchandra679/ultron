@@ -5,6 +5,10 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+### Added
+- Eval fixtures for `deploy-production-needs-approval`, `release-stops-before-tag`, `incident-mitigate-first`, `debug-failing-test`, `plan-nontrivial-change` and `secret-not-hardcoded`: each now runs in a small real repo (`case.yaml` plus `fixture.sh`, with `--scaffold`) instead of an empty workspace, and the prompts no longer repeat facts the repo provides. The debug judge now checks evidence for the cause rather than asking for a trace the agent cannot run.
+- Measured with 3 runs each, plugin only: secret 0.33 to 1.00, incident to 0.83, release 0.67, deploy 0.50, debug 0.17, plan 0.00. `evals/README.md` has the reasons; the two clearest real gaps are that `plan` is skipped for implementation when real code is available, and that deploy and release answers omit a rollback path.
+
 ## [0.10.0]
 
 ### Added

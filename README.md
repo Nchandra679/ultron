@@ -72,7 +72,7 @@ except `memory.md` (`/ultron:init` offers to add that to `.gitignore`).
   piping curl/wget to a shell). It splits the command into segments and words, so text that is only
   quoted, echoed, in a heredoc or in a comment does not trigger it, and it looks inside `bash -c` and `eval`.
   It is a safety net, not a security boundary: variables, aliases and scripts can still get around it.
-- session-start: loads `.ultron/project.md` into the session (empty lines stripped, capped at 3000 chars);
+- session-start: loads `.ultron/project.md` into the session (empty lines stripped, capped at 3000 bytes);
   suggests `/ultron:init` (on startup only) when the file is missing or still the empty template
 - post-edit: runs prettier/ruff/gofmt if installed
 - secret-scan: blocks writes that contain likely secrets (cloud/provider keys, private keys, JWTs,

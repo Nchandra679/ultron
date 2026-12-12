@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SessionStart hook: load .ultron/project.md into the session so skills know the build/test/deploy
 # commands without being told to go and read the file. Prints hook JSON on stdout.
-#   - empty template lines (`- build:`) are stripped; the output is capped at MAX chars
+#   - empty template lines (`- build:`) are stripped; the output is capped at MAX bytes
 #   - if the file is missing or still the empty template, adds a one-line nudge to run /ultron:init,
 #     but only on a fresh `startup` (not on resume, clear or compact)
-#   - silent outside a git repo; never fails the session
+#   - silent outside a git repo; ignores a symlinked .ultron or project.md; never fails the session
 # HARNESS_HOOK_PROFILE=off disables.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
@@ -29,6 +29,9 @@ emit_nudge() {
 
 nudge="ultron: no project config in .ultron/project.md. Run /ultron:init to detect the build, test, lint and deploy commands and create it."
 
+# A symlink could point outside the repo and pull an unrelated file into the context: ignore it.
+[ -L "$root/.ultron" ] || [ -L "$file" ] && exit 0
+
 [ -f "$file" ] || { emit_nudge; exit 0; }
 
 # Keep headings that still have content, bullets that have a value (or that have indented children),
@@ -52,8 +55,9 @@ body=$(awk '
   { flush_hdr(); print }
 ' "$file")
 
-# "Filled" means at least one `- key: value` bullet.
-if ! printf '%s\n' "$body" | grep -Eq '^[[:space:]]*[-*][[:space:]]+[^:]+:[[:space:]]*[^[:space:]]'; then
+# "Filled" means at least one bullet that is not an empty `- key:` (empty parents only survive the
+# filter when an indented child follows, and that child counts).
+if ! printf '%s\n' "$body" | grep -Eq '^[[:space:]]*[-*][[:space:]]+.*[^:[:space:]][[:space:]]*$'; then
   emit_nudge
   exit 0
 fi

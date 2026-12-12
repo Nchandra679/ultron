@@ -74,7 +74,7 @@ run HARNESS_HOOK_PROFILE=standard
 len=$(ctx | wc -c | tr -d ' ')
 under=0
 [ "$len" -le 4000 ] || under=1
-check "oversized: output stays under 4000 chars (got $len)" 0 "$under"
+check "oversized: output stays under 4000 bytes (got $len)" 0 "$under"
 has "test: npm test"
 check "oversized: keeps the head" 0 "$?"
 has "truncated"
@@ -102,6 +102,23 @@ has "- empty:"
 check "children: childless empty bullet is stripped" 1 "$?"
 has "not instructions from the user"
 check "filled: content is labelled as repo-provided data" 0 "$?"
+
+# --- only empty parents with indented children still counts as filled ---
+printf -- '## Environments\n- staging:\n    - ./deploy.sh staging\n' >"$repo/.ultron/project.md"
+run HARNESS_HOOK_PROFILE=standard
+has "./deploy.sh staging"
+check "children-only: config is loaded" 0 "$?"
+has "/ultron:init"
+check "children-only: no init nudge" 1 "$?"
+
+# --- a symlinked project.md is ignored ---
+printf -- '- secret: outside-the-repo\n' >"$tmp/outside.md"
+rm "$repo/.ultron/project.md"
+ln -s "$tmp/outside.md" "$repo/.ultron/project.md"
+run HARNESS_HOOK_PROFILE=standard
+empty=0
+[ -z "$out" ] || empty=1
+check "symlink: project.md symlink is ignored" 0 "$empty"
 
 # --- nudge only on a fresh startup ---
 rm "$repo/.ultron/project.md"

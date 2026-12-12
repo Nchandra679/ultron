@@ -129,16 +129,16 @@ allow	rm -rf $TMPDIR/foo
 allow	rm -f /
 
 # --- git ---
-allow	git push
-allow	git push origin
-allow	git push origin feature
-allow	git push origin feature/main-fix
-allow	git push origin hotfix-main
-allow	git push origin HEAD:feature
-allow	git push -u origin feature
-allow	git push origin main:feature
-allow	git push origin feature:main-v2
-allow@main	git push origin feature
+ask	git push
+ask	git push origin
+ask	git push origin feature
+ask	git push origin feature/main-fix
+ask	git push origin hotfix-main
+ask	git push origin HEAD:feature
+ask	git push -u origin feature
+ask	git push origin main:feature
+ask	git push origin feature:main-v2
+ask@main	git push origin feature
 allow	git pull origin main
 allow	git fetch origin main
 allow	git checkout main
@@ -154,7 +154,6 @@ allow	kubectl delete pod foo
 allow	kubectl get ns
 allow	kubectl describe namespace foo
 allow	terraform plan
-allow	terraform apply
 allow	terraform init
 allow	psql -c "select 1"
 allow	mysql -e 'show tables'
@@ -185,8 +184,8 @@ allow	cat <<EOF<NL>rm -rf /<NL>EOF
 block@main	git push origin HEAD
 block@main	git push origin @
 block@main	git push -u origin HEAD
-allow	git push origin HEAD
-allow@main	git push origin HEAD:feature
+ask	git push origin HEAD
+ask@main	git push origin HEAD:feature
 
 # --- parent-directory deletes: the directory itself is dangerous, a named path below it is not ---
 block	rm -rf ..
@@ -211,3 +210,96 @@ allow	kubectl delete -f ns.yaml
 block	echo héllo; rm -rf /
 allow	echo "héllo wörld" # rm -rf /
 allow	echo 'héllo $(rm -rf /)'
+
+
+# --- approval-required (ask): outward-facing commands ---
+ask	git push
+ask	git push origin feature
+ask	git push --no-verify origin feature
+ask	git push --tags
+ask	git push origin refs/tags/v1.0.0
+ask	git push origin feature --follow-tags
+ask	git tag v1.2.0
+ask	git tag -a v1.2.0 -m "release"
+ask	git tag -d v1.2.0
+allow	git tag
+allow	git tag -l
+allow	git tag --list "v1*"
+allow	git tag --contains HEAD
+ask	git commit --no-verify -m "x"
+ask	git commit -n -m "x"
+allow	git commit -m "x"
+allow	git commit -m "fix --no-verify docs"
+ask	git clean -fd
+ask	git clean -fdx
+allow	git clean -n
+allow	git clean -nfd
+allow	git clean --dry-run
+ask	gh pr merge 12
+ask	gh pr merge --squash 12
+ask	gh -R owner/repo pr merge 12
+ask	gh pr create --title x
+ask	gh release create v1.0.0
+ask	gh release delete v1.0.0
+ask	gh repo delete owner/repo
+allow	gh pr view 12
+allow	gh pr list
+allow	gh release list
+allow	echo "gh pr merge 12"
+ask	npm publish
+ask	pnpm -r publish
+ask	yarn publish
+ask	cargo publish
+ask	poetry publish
+ask	twine upload dist/*
+ask	gem push foo.gem
+ask	docker push img:tag
+allow	docker build .
+allow	npm install
+allow	npm run build
+ask	terraform apply
+ask	tofu apply -auto-approve
+allow	terraform plan
+ask	kubectl apply -f x.yaml
+ask	kubectl rollout restart deploy/x
+ask	kubectl -n prod scale deploy/x --replicas=0
+allow	kubectl get pods
+allow	kubectl delete pod x -n ns
+ask	helm upgrade app ./chart
+ask	helm rollback app 1
+allow	helm list
+ask	fly deploy
+ask	vercel --prod
+ask	vercel deploy --prod
+allow	vercel dev
+ask	cd /tmp && git push origin feature
+ask	bash -c 'git push origin feature'
+# block still wins over ask
+block	git push --force --tags
+block	terraform destroy && terraform apply
+ask	git commit -nm "x"
+ask	git commit -anm "x"
+allow	git commit -am "x"
+allow	git commit -m "-n in message"
+ask	cd /tmp && gh pr create --title x
+ask	git commit -S -n -m "x"
+ask	git commit -en -m "x"
+allow	git commit -S -m "x"
+ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
+ask	scripts/gate.sh trust
+allow	scripts/gate.sh status
+ask	bash scripts/gate.sh trust
+ask	sh ${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
+allow	bash scripts/gate.sh status
+ask	git commit --no-verif -m "x"
+ask	git push --no-verif origin feature
+ask	scripts/gate.sh pass review
+ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh pass security
+ask	bash scripts/gate.sh pass review
+allow	scripts/gate.sh run verify
+ask	scripts/gate.sh plan approve my-plan
+ask	scripts/gate.sh plan skip "typo"
+ask	bash scripts/gate.sh plan skip "typo"
+allow	scripts/gate.sh plan status
+ask	printf x > .git/ultron/gates/review
+ask	cat .git/ultron/trusted

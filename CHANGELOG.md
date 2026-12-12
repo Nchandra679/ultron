@@ -5,6 +5,32 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.6.0]
+
+### Added
+- Guard approval prompts: `git push`, `git tag` (create/delete), pushing tags, `git commit --no-verify`, `git push --no-verify`, `git clean -f`, `gh pr create|merge`, `gh release create|delete|edit`, `gh repo delete`, `npm|pnpm|yarn|bun|cargo|poetry publish`, `twine upload`, `gem push`, `docker push`, `terraform|tofu apply`, mutating `kubectl`, `helm upgrade|install|rollback|uninstall`, `fly deploy` and `vercel --prod` now return a permission `ask` instead of relying on the model remembering the standards. A `block` still wins.
+- `scripts/gate.sh`: records when verify, review and security last passed for the exact code (git tree fingerprint kept in `.git/ultron/`, nothing to commit or ignore). `gate.sh run verify` runs the build/lint/test commands from `.ultron/project.md` and records only on success. Gates apply only in repos with `.ultron/project.md`; `ULTRON_GATES=off` disables.
+- Stop hook: blocks finishing while code edited in this session has not passed verify (one nudge, no loops).
+- `git push` and `gh pr create` prompts name any stale gates.
+- `scripts/test-guard.sh` (PreToolUse): asks before an edit to a test file adds a skip/only/xfail/ignore marker, removes assertions, or removes test cases. `ULTRON_TEST_GUARD=off` disables.
+- Optional `require-plan: on` in `.ultron/project.md`: edits prompt until `/ultron:plan` is approved (`gate.sh plan approve|skip`) for the branch.
+- Formatter hook: also runs rustfmt, shfmt and `terraform fmt`; a formatter that fails now exits 2 with its message instead of being swallowed.
+- Tests: `tests/gate.test.sh`, `tests/test-guard.test.sh`, more guard and post-edit cases.
+
+### Fixed
+- Stop gate now also tracks MultiEdit edits.
+- `gate.sh run verify` needs the user's approval (`gate.sh trust`) of the project.md commands before running them.
+- `git commit -nm`/`-anm` now prompt like `--no-verify`; the gate note is kept on every push/PR prompt and uses the right directory.
+- test-guard ignores comments when counting assertions, and still counts `assert.Equal(...)`-style calls.
+- `gate.sh trust` now prompts via the guard, so the user's approval is real; `git commit -S -n` and `-en` no longer slip past the `--no-verify` prompt.
+- `gate.sh trust` uses SHA-256 and also prompts when run as `bash gate.sh trust`; abbreviated `--no-verif` prompts; test-guard keeps code on lines starting `#[` or `/*`.
+- `gate.sh pass ...` now prompts via the guard, and the trust check fails closed when no SHA-256 tool is installed.
+- `gate.sh plan approve|skip` prompts like `pass`, and edits or shell commands that touch `.git/ultron` prompt, so gate and approval records cannot be forged silently.
+
+### Changed
+- `verify`, `security`, `plan`, `pr` and `/ultron:ship` record or check gate state.
+- Existing guard cases for plain `git push` now expect a prompt.
+
 ## [0.5.0]
 
 ### Added

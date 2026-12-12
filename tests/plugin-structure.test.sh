@@ -78,7 +78,7 @@ done
 # hooks.json: valid, scripts exist and are executable
 jq -e . hooks/hooks.json >/dev/null 2>&1
 check "hooks.json is valid JSON" 0 "$?"
-for s in $(jq -r '.. | .command? // empty' hooks/hooks.json | sed 's|.*/scripts/|scripts/|'); do
+for s in $(jq -r '.. | .command? // empty' hooks/hooks.json | sed 's|.*/scripts/|scripts/|; s| .*||'); do
   ok "hook script $s exists and is executable" test -x "$s"
 done
 jq -e '.hooks.SessionStart | length > 0' hooks/hooks.json >/dev/null 2>&1

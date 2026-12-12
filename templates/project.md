@@ -21,6 +21,10 @@
 - changelog:
 - tag format:
 
+## Workflow
+<!-- optional switches read by ultron hooks. require-plan: on = edits prompt until /ultron:plan is approved for the branch -->
+- require-plan:
+
 ## Conventions
 - branch naming:
 - commit style:

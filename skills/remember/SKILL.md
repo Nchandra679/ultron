@@ -4,10 +4,16 @@ description: Use at the end of a session or after learning something reusable. R
 ---
 # Capture what matters
 
-Append to `.ultron/memory.md` (create if missing):
+Append to `.ultron/memory.md` (create it from `${CLAUDE_PLUGIN_ROOT}/templates/memory.md` if missing), under the matching heading:
 - Decisions made and why
-- Commands that worked / gotchas hit
+- Gotchas and commands that worked
 - Conventions discovered
 
-Keep entries to one or two lines. Skip anything derivable from the code itself.
-If a lesson recurs 3+ times, propose turning it into a new skill or rule.
+Rules:
+1. One or two lines per entry, dated `YYYY-MM-DD`. Example: `2026-03-02: integration tests need DB_URL set or they skip silently. Run via make itest.`
+2. Read the file first. If a lesson is already there, update it instead of adding a near-duplicate.
+3. Skip anything derivable from the code or git history, and never record secrets.
+4. If a lesson recurs 3+ times, propose turning it into a new skill or rule.
+
+Output: the entries added or changed, in one short list.
+Done when: each entry is dated, non-duplicate, and useful to someone who has not seen this session; or you said there was nothing worth recording.

@@ -1,5 +1,5 @@
-# Project config (copy to .ultron/project.md in each repo)
-Commands the ultron skills use. Fill in what applies.
+# Project config
+<!-- Copy to .ultron/project.md (or run /ultron:init). Fill in what applies and delete the rest. Loaded into every session: keep it short and never put secrets here. -->
 
 - install:
 - build:
@@ -11,13 +11,15 @@ Commands the ultron skills use. Fill in what applies.
 - run locally:
 
 ## Environments
-- staging: deploy cmd / URL / health check
-- production: deploy cmd / URL / health check (requires explicit approval)
+<!-- each: deploy command / URL / health check. production always needs explicit approval. -->
+- staging:
+- production:
 
 ## Release
+<!-- e.g. changelog: CHANGELOG.md, tag format: v<semver> -->
 - version files:
-- changelog: CHANGELOG.md
-- tag format: v<semver>
+- changelog:
+- tag format:
 
 ## Conventions
 - branch naming:

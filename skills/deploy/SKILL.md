@@ -11,3 +11,6 @@ description: Use when shipping a build to an environment. Pre-flight checks, sta
 5. After deploy: run smoke tests and health checks, watch error rate/logs for the agreed window.
 6. If checks fail, roll back first, diagnose second. Report what happened, honestly.
 7. Never print or log secrets.
+
+Output: the pre-flight result, the exact commands run, smoke-test and health-check results, and the rollback path.
+Done when: health checks pass for the agreed window, or you rolled back and reported why. Nothing ran in production without the user's yes for this deploy.

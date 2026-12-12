@@ -4,6 +4,7 @@ A personal layer on top of Claude Code covering the full SDLC.
 
 | Phase | Command | Skill / agent |
 |---|---|---|
+| Setup | /ultron:init | init (detects commands, writes .ultron/project.md) |
 | Requirements | /ultron:discover | discover |
 | Design | /ultron:design | design, architect |
 | Planning | /ultron:plan | plan, planner |
@@ -47,8 +48,22 @@ Any change to skills, agents, commands, hooks, or scripts must bump `version` in
 Tag releases as `v<version>`.
 
 ## Per-repo setup
-Copy `templates/project.md` to `.ultron/project.md` and fill in build/test/deploy commands.
-Artifacts are written to `.ultron/` (requirements, adr, postmortems, runbooks, memory.md, debt.md).
+Run `/ultron:init`. It detects build/test/lint/deploy commands from your repo, asks you to confirm them,
+and writes `.ultron/project.md` (from `templates/project.md`). That file is loaded into every session
+automatically (SessionStart hook), so keep it short and free of secrets.
+
+Artifacts are written to `.ultron/` from the templates in `templates/`:
+
+| Path | Written by | Naming |
+|---|---|---|
+| `requirements/<slug>.md` | discover | short hyphenated slug, `status: draft` then `approved` |
+| `adr/NNNN-<slug>.md` | design | next free 4-digit number; supersede, don't edit history |
+| `postmortems/YYYY-MM-DD-<slug>.md` | incident | date of the incident |
+| `runbooks/<slug>.md` | incident | one per recurring failure |
+| `debt.md`, `memory.md` | maintain, remember | single files |
+
+Files link to each other through the `related:` front matter. Suggested git policy: commit all of `.ultron/`
+except `memory.md` (`/ultron:init` offers to add that to `.gitignore`).
 
 ## Hooks
 - guard-bash: blocks destructive commands (recursive delete of root/home/system dirs, any force push,
@@ -57,6 +72,8 @@ Artifacts are written to `.ultron/` (requirements, adr, postmortems, runbooks, m
   piping curl/wget to a shell). It splits the command into segments and words, so text that is only
   quoted, echoed, in a heredoc or in a comment does not trigger it, and it looks inside `bash -c` and `eval`.
   It is a safety net, not a security boundary: variables, aliases and scripts can still get around it.
+- session-start: loads `.ultron/project.md` into the session (empty lines stripped, capped at 3000 chars);
+  suggests `/ultron:init` when the file is missing or still the empty template
 - post-edit: runs prettier/ruff/gofmt if installed
 - secret-scan: blocks writes that contain likely secrets (cloud/provider keys, private keys, JWTs,
   `password = "..."` style assignments). It runs before the write and again on the saved file.

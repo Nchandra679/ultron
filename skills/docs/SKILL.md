@@ -9,3 +9,6 @@ description: Use when behavior, APIs, config, or setup change. Keeps README, API
 3. Document the why for non-obvious code in comments or the ADR, not the what.
 4. Add a CHANGELOG entry if the project keeps one.
 5. Remove stale or misleading text rather than adding beside it.
+
+Output: the list of doc files changed and the change each one documents.
+Done when: every user-visible change in the diff is documented, examples were run where possible, and stale text is removed.

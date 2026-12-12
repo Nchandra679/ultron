@@ -72,6 +72,18 @@
           }
         ]
       }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh hook-precompact",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

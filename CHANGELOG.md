@@ -5,6 +5,14 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+- PreCompact handoff: before Claude Code compacts the conversation, `scripts/handoff.sh` saves a short handoff (branch, uncommitted file names, commits ahead, gate state, plan approval, and the session's working notes) to `.git/ultron/handoff.md`. The SessionStart hook puts it back when the session resumes after a compaction, labelled as local state rather than user instructions. It only re-injects a handoff less than an hour old, caps it at 2500 bytes, and echoes only plain file and branch names. It does not rely on a PreCompact hook's stdout reaching the summary.
+- `handoff.sh note add|show|clear`: one-line working notes per branch (plan steps, decisions, root causes) that the model writes at checkpoints, since a hook cannot read the conversation. The `plan`, `design`, `debug` skills and `/ultron:ship` use them.
+- `ULTRON_HANDOFF=off` disables it. Only repos with `.ultron/project.md` are affected.
+- `tests/handoff.test.sh`.
+
 ## [0.6.0]
 
 ### Added

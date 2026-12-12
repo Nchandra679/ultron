@@ -12,7 +12,7 @@ description: Use for changes that affect architecture, data models, APIs, or hav
    - `NNNN` is the highest existing number in `.ultron/adr/` plus one, zero-padded to four digits (`0001` if none).
    - Set `status: proposed`; set `related` to the requirements file. Add the ADR to that file's `related` too.
    - To change an earlier decision, write a new ADR and mark the old one `superseded by NNNN`. Do not edit history.
-6. Stop for approval. On approval set `status: accepted`. Then use `plan` to break it into steps.
+6. Stop for approval. Once decided, save one line for compaction: `${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh note add "ADR NNNN: <decision> because <reason>"`. On approval set `status: accepted`. Then use `plan` to break it into steps.
 
 Output: the ADR file plus a short comparison of the approaches considered.
 Done when: the ADR has a recommended decision with alternatives and consequences filled in, and the user has approved or rejected it.

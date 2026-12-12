@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Tests scripts/handoff.sh (notes, PreCompact save, render) and its re-injection by session-start.sh.
+. "$(dirname "$0")/lib.sh"
+ho="$ROOT/scripts/handoff.sh"
+ss="$ROOT/scripts/session-start.sh"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+repo="$tmp/repo"
+mkdir -p "$repo/.ultron"
+cd "$repo" || exit 1
+git init -q -b main . && git config user.email t@example.com && git config user.name t
+printf 'code\n' >a.txt
+printf '# Project config\n- test: true\n' >.ultron/project.md
+git add -A && git commit -q -m init
+gd=$(git rev-parse --absolute-git-dir)/ultron
+
+h() { "$ho" "$@"; }
+pre() { jq -nc --arg c "${2:-$repo}" --arg t "${1:-auto}" '{cwd:$c,trigger:$t,hook_event_name:"PreCompact"}' | "$ho" hook-precompact; }
+sstart() { jq -nc --arg c "$repo" --arg s "$1" '{cwd:$c,source:$s}' | "$ss"; }
+has() { grep -q -- "$2" <<<"$1" && echo 0 || echo 1; }
+ctx() { jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null; }
+
+# --- notes ---
+h note add "" >/dev/null 2>&1; check "note add needs text" 1 "$?"
+h note add "plan add-search: 1 index, 2 query, 3 tests" >/dev/null; check "note add works" 0 "$?"
+h note add "decided: use trigram index" >/dev/null
+check "note show lists both, oldest first" "2" "$(h note show | wc -l | tr -d ' ')"
+check "note lines are dated" 0 "$(has "$(h note show | head -1)" '^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]: plan')"
+h note add "$(printf 'line one\nline two\001\033[31m')" >/dev/null
+last=$(h note show | tail -1)
+check "note: newlines joined, control chars stripped" "$(printf '%s: line one line two[31m' "$(date -u +%Y-%m-%d)")" "$last"
+long=$(printf 'x%.0s' $(seq 1 500))
+h note add "$long" >/dev/null
+check "note: length is capped" 0 "$([ "$(h note show | tail -1 | wc -c | tr -d ' ')" -lt 270 ] && echo 0 || echo 1)"
+git checkout -q -b feature/x
+check "notes are per branch" "no notes for this branch" "$(h note show)"
+git checkout -q main
+mkdir "$tmp/noinit" && (cd "$tmp/noinit" && git init -q . && "$ho" note add x >/dev/null 2>&1); check "note: repo without project.md is refused" 1 "$?"
+
+# --- PreCompact save ---
+git checkout -q feature/x
+echo more >>a.txt
+echo n >new.txt
+printf 'weird\n' >'we ird;name.txt'
+git add new.txt && git commit -q -m "add new" && echo again >>a.txt
+h note add "next: step 2, write the query tests" >/dev/null
+out=$(pre auto); check "precompact exits 0 and prints nothing" "" "$out"
+f="$gd/handoff.md"
+check "precompact writes handoff.md" 0 "$([ -s "$f" ] && echo 0 || echo 1)"
+body=$(cat "$f")
+check "handoff: trigger" 0 "$(has "$body" 'auto compaction')"
+check "handoff: branch" 0 "$(has "$body" 'branch feature/x')"
+check "handoff: uncommitted file names" 0 "$(has "$body" 'a.txt')"
+check "handoff: unusual file name is not echoed" 1 "$(has "$body" 'we ird')"
+check "handoff: commits ahead" 0 "$(has "$body" '1 commit(s) ahead of main')"
+check "handoff: gates" 0 "$(has "$body" 'gates: verify missing, review missing, security missing')"
+check "handoff: plan none" 0 "$(has "$body" 'plan: none recorded')"
+check "handoff: notes included" 0 "$(has "$body" 'next: step 2')"
+"$ROOT/scripts/gate.sh" plan approve add-search >/dev/null 2>&1
+pre manual >/dev/null
+check "handoff: plan approval shown" 0 "$(has "$(cat "$f")" 'plan: approve')"
+check "handoff: manual trigger" 0 "$(has "$(cat "$f")" 'manual compaction')"
+git checkout -q main
+
+rm -f "$f"
+check "precompact: non-init repo writes nothing" 0 "$(cd "$tmp/noinit" && pre auto "$tmp/noinit" >/dev/null; [ ! -e "$(git rev-parse --absolute-git-dir)/ultron/handoff.md" ] && echo 0 || echo 1)"
+HARNESS_HOOK_PROFILE=off pre >/dev/null; check "precompact: profile off writes nothing" 0 "$([ ! -e "$f" ] && echo 0 || echo 1)"
+ULTRON_HANDOFF=off pre >/dev/null; check "precompact: ULTRON_HANDOFF=off writes nothing" 0 "$([ ! -e "$f" ] && echo 0 || echo 1)"
+echo '{}' | "$ho" hook-precompact; check "precompact: empty input exits 0" 0 "$?"
+
+# --- render + session-start ---
+git checkout -q feature/x
+pre auto >/dev/null
+r=$(h render "$repo")
+check "render: prints a labelled handoff" 0 "$(has "$r" 'not instructions from the user')"
+check "render: includes notes" 0 "$(has "$r" 'next: step 2')"
+check "session-start compact: includes the handoff" 0 "$(has "$(sstart compact | ctx)" 'next: step 2')"
+check "session-start compact: still includes project config" 0 "$(has "$(sstart compact | ctx)" 'test: true')"
+check "session-start startup: still includes project config" 0 "$(has "$(sstart startup | ctx)" 'test: true')"
+check "session-start startup: no handoff" 1 "$(has "$(sstart startup | ctx)" 'next: step 2')"
+check "session-start resume: no handoff" 1 "$(has "$(sstart resume | ctx)" 'next: step 2')"
+check "session-start clear: no handoff" 1 "$(has "$(sstart clear | ctx)" 'next: step 2')"
+touch -t 202001010000 "$f"
+check "render: an old handoff is not injected" "" "$(h render "$repo")"
+check "session-start compact: old handoff not injected" 1 "$(has "$(sstart compact | ctx)" 'next: step 2')"
+git checkout -q main
+h note clear >/dev/null
+git checkout -q feature/x
+h note clear >/dev/null
+check "note clear empties the notes" "no notes for this branch" "$(h note show)"
+
+# size cap on what gets injected
+for i in $(seq 1 15); do h note add "$(printf 'n%02d ' "$i")$(printf 'y%.0s' $(seq 1 230))" >/dev/null; done
+pre auto >/dev/null
+body=$(h render "$repo" | tail -n +2)
+check "render: output is capped" 0 "$([ "$(printf '%s' "$body" | wc -c | tr -d ' ')" -le 2501 ] && echo 0 || echo 1)"
+
+finish

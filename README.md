@@ -21,6 +21,14 @@ A personal layer on top of Claude Code covering the full SDLC.
 | Maintain | /ultron:maintain | maintain |
 | Where am I? | /ultron:lifecycle | |
 
+## Agents and models
+| Agent | Model | Why |
+|---|---|---|
+| planner, tester | sonnet | mostly reading code and running commands |
+| reviewer, security-reviewer, architect, debugger | inherit | judgment-heavy: follow the session's model |
+
+Override per run with `CLAUDE_CODE_SUBAGENT_MODEL`, or fork the repo and edit the `model:` line in `agents/*.md`.
+
 ## Install
 In Claude Code:
 

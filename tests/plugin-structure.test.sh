@@ -31,6 +31,17 @@ for f in agents/*.md; do
   ok "$f: name matches file" test "$(fm "$f" name)" = "$(basename "$f" .md)"
 done
 
+# every agent declares which model it runs on, from a known set
+for f in agents/*.md; do
+  m=$(fm "$f" model)
+  ok "$f: declares a model (got '$m')" test -n "$m"
+  case "$m" in inherit | sonnet | opus | haiku | fable | claude-*) v=0 ;; *) v=1 ;; esac
+  check "$f: model '$m' is a known value" 0 "$v"
+done
+# read-mostly agents use the cheaper model; judgment-heavy ones follow the session
+for a in planner tester; do ok "agents/$a.md uses sonnet" test "$(fm "agents/$a.md" model)" = "sonnet"; done
+for a in reviewer security-reviewer architect debugger; do ok "agents/$a.md inherits the session model" test "$(fm "agents/$a.md" model)" = "inherit"; done
+
 # every /ultron:<cmd> in the README table has a command file
 for c in $(grep -o '/ultron:[a-z]*' README.md | sort -u | sed 's|/ultron:||'); do
   ok "README mentions /ultron:$c -> commands/$c.md exists" test -f "commands/$c.md"

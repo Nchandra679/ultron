@@ -43,8 +43,8 @@ case_re='(^|[^A-Za-z0-9_])(it|test|describe)\(|^[[:space:]]*(async[[:space:]]+)?
 
 # count <regex> <text>: number of matches (not lines), so one-line tests are counted too.
 count() { printf '%s\n' "$2" | grep -Eo "$1" | wc -l | tr -d ' '; }
-# code_only <text>: drops comments (whole-line and trailing, crudely) so "// assert later" is not an assertion.
-code_only() { printf '%s\n' "$1" | grep -Ev '^[[:space:]]*(//|#|\*|/\*)' | sed -E 's:(^|[[:space:]])//.*$::; s:[[:space:]]#.*$::'; }
+# code_only <text>: drops comment-only lines and trailing `// ...` / `# ...` comments (crudely; `#[attr]` and `#id` are code) so "// assert later" is not an assertion.
+code_only() { printf '%s\n' "$1" | grep -Ev '^[[:space:]]*(//|#([^[]|$)|\*([[:space:]/]|$)|/\*.*\*/[[:space:]]*$|/\*[^/]*$)' | sed -E 's:(^|[[:space:]])//.*$::; s:[[:space:]]#([[:space:]].*)?$::'; }
 
 reason=''
 if [ "$(count "$skip_re" "$new")" -gt "$(count "$skip_re" "$old")" ]; then

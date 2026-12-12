@@ -145,7 +145,7 @@ check_git_push() {
         --) after_dd=1; continue ;;
         --force | --force-with-lease* | --force-if-includes) forced=1; continue ;;
         --mirror) block "git push --mirror" ;;
-        --no-verify) ask "git push --no-verify (skips hooks)"; continue ;;
+        --no-v*) ask "git push --no-verify (skips hooks)"; continue ;;
         --tags | --follow-tags) ask "git push of tags"; continue ;;
         --all) block "git push --all (includes protected branches)" ;;
         --*) continue ;;
@@ -228,7 +228,7 @@ check_git() {
       for a in "${rest[@]}"; do
         if [ $skipv -eq 1 ]; then skipv=0; continue; fi
         case "$a" in
-          --no-verify) ask "git commit --no-verify (skips hooks)" ;;
+          --no-v*) ask "git commit --no-verify (skips hooks)" ;;
           -m | -F | -C | -c | -t | --message | --file | --author | --date) skipv=1 ;;
           --*) ;;
           # short-flag cluster (-n, -nm, -anm): look only at flags before one that takes a value
@@ -388,6 +388,15 @@ check_segment() {
         curl | wget) [ "$sep" = '|' ] && block "piping $pcmd into $name" ;;
       esac
       local k=0 an=${#args[@]} script=''
+      # `bash path/gate.sh trust`: same approval prompt as running gate.sh directly
+      local gi gs=0
+      for gi in "${args[@]}"; do
+        if [ $gs -eq 1 ]; then
+          [ "$gi" = trust ] && ask "gate.sh trust (approves running the project.md build/lint/test commands)"
+          break
+        fi
+        case "${gi##*/}" in gate.sh) gs=1 ;; esac
+      done
       while [ $k -lt "$an" ]; do
         case "${args[$k]}" in
           -*c*)

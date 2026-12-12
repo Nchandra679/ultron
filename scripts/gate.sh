@@ -105,10 +105,16 @@ cmd_status() {
   done
 }
 
+# sha256_stdin: hex SHA-256 of stdin (shasum on macOS, sha256sum on Linux).
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1
+  else shasum -a 256 | cut -d' ' -f1; fi
+}
+
 # cmds_hash: fingerprint of the build/lint/test commands, so a changed project.md needs fresh approval.
 cmds_hash() {
   local k
-  for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | cksum | cut -d' ' -f1,2
+  for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | sha256_stdin
 }
 
 cmd_trust() {

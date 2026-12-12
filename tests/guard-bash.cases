@@ -288,3 +288,8 @@ allow	git commit -S -m "x"
 ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
 ask	scripts/gate.sh trust
 allow	scripts/gate.sh status
+ask	bash scripts/gate.sh trust
+ask	sh ${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh trust
+allow	bash scripts/gate.sh status
+ask	git commit --no-verif -m "x"
+ask	git push --no-verif origin feature

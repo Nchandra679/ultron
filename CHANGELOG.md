@@ -23,6 +23,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 - `git commit -nm`/`-anm` now prompt like `--no-verify`; the gate note is kept on every push/PR prompt and uses the right directory.
 - test-guard ignores comments when counting assertions, and still counts `assert.Equal(...)`-style calls.
 - `gate.sh trust` now prompts via the guard, so the user's approval is real; `git commit -S -n` and `-en` no longer slip past the `--no-verify` prompt.
+- `gate.sh trust` uses SHA-256 and also prompts when run as `bash gate.sh trust`; abbreviated `--no-verif` prompts; test-guard keeps code on lines starting `#[` or `/*`.
 
 ### Changed
 - `verify`, `security`, `plan`, `pr` and `/ultron:ship` record or check gate state.

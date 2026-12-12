@@ -36,6 +36,8 @@ assert.Equal(t, 1, a)
 assert.Equal(t, 2, b)" "func TestA(t *testing.T) {
 assert.Equal(t, 1, a)")")"
 check "edit: URL in a string is not a comment" quiet "$(run "$(edit "$t" "it('a', () => { expect(get('http://x')).toBe(1); expect(b).toBe(2); })" "it('a', () => { expect(get('http://y')).toBe(1); expect(b).toBe(2); })")")"
+check "edit: rust one-line test loses an assert" ask "$(run "$(edit "$tmp/tests/a.rs" "#[test] fn t() { assert_eq!(a, b); assert_eq!(c, d); }" "#[test] fn t() { assert_eq!(a, b); }")")"
+check "edit: assert after a block comment is still counted" ask "$(run "$(edit "$t" "/* note */ expect(x).toBe(1); expect(y).toBe(2);" "/* note */ expect(x).toBe(1);")")"
 check "edit: strengthening a test is quiet" quiet "$(run "$(edit "$t" "it('a', () => { expect(x).toBe(1); })" "it('a', () => { expect(x).toBe(1); expect(y).toBe(2); })")")"
 check "edit: adding a test is quiet" quiet "$(run "$(edit "$t" "it('a', f)" "it('a', f)
 it('b', f)")")"

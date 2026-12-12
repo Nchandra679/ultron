@@ -41,6 +41,7 @@ git checkout -q .ultron/project.md
 check "status: verify missing at first" 0 "$(g status 2>/dev/null | grep -q 'verify .*missing' && echo 0 || echo 1)"
 g run verify >/dev/null 2>&1; check "run verify is refused until the commands are trusted" 1 "$?"
 g trust >/dev/null 2>&1
+check "trust records a sha256" 64 "$(tr -d '\n' <"$(git rev-parse --absolute-git-dir)/ultron/trusted" | wc -c | tr -d ' ')"
 g run verify >/dev/null 2>&1; check "run verify passes with a passing test command" 0 "$?"
 check "status: verify fresh after run" 0 "$(g status 2>/dev/null | grep -q 'verify .*fresh' && echo 0 || echo 1)"
 echo x >>a.txt

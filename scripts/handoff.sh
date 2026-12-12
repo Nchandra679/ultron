@@ -17,7 +17,7 @@
 #   handoff.sh note show         print this branch's notes
 #   handoff.sh note clear        forget them (work finished)
 #   handoff.sh save              write the handoff now (what the hook does)
-#   handoff.sh render [root]     print the saved handoff if it is recent (used by session-start)
+#   handoff.sh render [root] [session_id]   print that session's saved handoff if it is recent (used by session-start)
 # Hook:
 #   hook-precompact              PreCompact: save, print nothing
 
@@ -174,7 +174,13 @@ cmd_note() {
         # a lock older than 10s belongs to a killed process: break it
         if [ -d "$lock" ]; then
           lm=$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null || echo 0)
-          [ $(($(date +%s) - lm)) -gt 10 ] && rmdir "$lock" 2>/dev/null
+          # mv is atomic: of several breakers only one wins, and a lock someone just retaken is never removed
+          if [ $(($(date +%s) - lm)) -gt 10 ] && mv "$lock" "$lock.stale.$$" 2>/dev/null; then
+            # re-check what was actually moved: if it was a lock taken meanwhile, put it back
+            lm=$(stat -c %Y "$lock.stale.$$" 2>/dev/null || stat -f %m "$lock.stale.$$" 2>/dev/null || echo 0)
+            if [ $(($(date +%s) - lm)) -gt 10 ]; then rmdir "$lock.stale.$$" 2>/dev/null
+            else mv "$lock.stale.$$" "$lock" 2>/dev/null || rmdir "$lock.stale.$$" 2>/dev/null; fi
+          fi
         fi
         mkdir "$lock" 2>/dev/null && { held=1; break; }
         sleep 0.1

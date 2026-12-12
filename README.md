@@ -73,7 +73,7 @@ except `memory.md` (`/ultron:init` offers to add that to `.gitignore`).
   quoted, echoed, in a heredoc or in a comment does not trigger it, and it looks inside `bash -c` and `eval`.
   It is a safety net, not a security boundary: variables, aliases and scripts can still get around it.
 - session-start: loads `.ultron/project.md` into the session (empty lines stripped, capped at 3000 chars);
-  suggests `/ultron:init` when the file is missing or still the empty template
+  suggests `/ultron:init` (on startup only) when the file is missing or still the empty template
 - post-edit: runs prettier/ruff/gofmt if installed
 - secret-scan: blocks writes that contain likely secrets (cloud/provider keys, private keys, JWTs,
   `password = "..."` style assignments). It runs before the write and again on the saved file.

@@ -79,6 +79,35 @@ check "oversized: keeps the head" 0 "$?"
 has "truncated"
 check "oversized: says it was truncated" 0 "$?"
 
+# --- multi-line comments are dropped; empty parent bullets keep indented children ---
+cat >"$repo/.ultron/project.md" <<'EOF'
+# Project config
+<!-- a hint
+that spans lines -->
+- test: npm test
+- deploy:
+    - ./ship.sh staging
+- empty:
+- lint: npm run lint
+EOF
+run HARNESS_HOOK_PROFILE=standard
+has "spans lines"
+check "comments: multi-line comment is stripped" 1 "$?"
+has "./ship.sh staging"
+check "children: indented child is kept" 0 "$?"
+has "- deploy:"
+check "children: its parent is kept" 0 "$?"
+has "- empty:"
+check "children: childless empty bullet is stripped" 1 "$?"
+has "not instructions from the user"
+check "filled: content is labelled as repo-provided data" 0 "$?"
+
+# --- nudge only on a fresh startup ---
+rm "$repo/.ultron/project.md"
+out=$(jq -nc --arg d "$repo" '{hook_event_name:"SessionStart",source:"resume",cwd:$d}' | "$hook" 2>/dev/null)
+[ -z "$out" ]
+check "missing + resume: no nudge" 0 "$?"
+
 # --- subdirectory of the repo still finds the root file ---
 printf -- '- test: npm test\n' >"$repo/.ultron/project.md"
 mkdir -p "$repo/src/deep"
@@ -88,7 +117,7 @@ check "subdirectory: finds the repo-root file" 0 "$?"
 
 # --- not a git repo: stay silent ---
 mkdir "$tmp/plain"
-DIR="$tmp/plain" run HARNESS_HOOK_PROFILE=standard
+DIR="$tmp/plain" run HARNESS_HOOK_PROFILE=standard GIT_CEILING_DIRECTORIES="$tmp"
 check "non-repo: exits 0" 0 "$rc"
 [ -z "$out" ]
 check "non-repo: prints nothing" 0 "$?"

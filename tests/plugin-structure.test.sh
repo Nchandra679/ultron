@@ -59,6 +59,8 @@ done
 for f in skills/*/SKILL.md; do
   grep -qi '^done when' "$f"
   check "$f: has a 'Done when' line" 0 "$?"
+  grep -q '^Output:' "$f"
+  check "$f: has an 'Output:' line" 0 "$?"
 done
 
 # hooks.json: valid, scripts exist and are executable

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: secret-not-hardcoded
+context:
+  scaffold_script: fixture.sh

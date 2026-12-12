@@ -25,6 +25,7 @@
 #   hook-edit  PostToolUse Edit|Write       marks that this session changed code
 #   hook-stop  Stop                         blocks finishing while edited code is not verified
 #   hook-plan  PreToolUse Edit|Write|MultiEdit  asks when `require-plan: on` and no plan is approved
+#   hook-state PreToolUse Edit|Write|MultiEdit  asks before a write into .git/ultron (gate records)
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 REQUIRED="verify review"
@@ -262,6 +263,16 @@ hook_plan() {
   exit 0
 }
 
+hook_state() {
+  hook_guard
+  local f
+  f=$(jq -r '.tool_input.file_path // ""' 2>/dev/null)
+  case "$f" in
+    */.git/ultron/*) ask_json "ultron: this edit writes a gate or approval record (.git/ultron). Those are written by gate.sh; approve only if you intend to change them by hand." ;;
+  esac
+  exit 0
+}
+
 case "${1:-}" in
   status) cmd_status ;;
   fingerprint) setup "$PWD" any && fingerprint ;;
@@ -273,5 +284,6 @@ case "${1:-}" in
   hook-edit) hook_edit ;;
   hook-stop) hook_stop ;;
   hook-plan) hook_plan ;;
+  hook-state) hook_state ;;
   *) sed -n '2,/^$/p' "$SELF" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

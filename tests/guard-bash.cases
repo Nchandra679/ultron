@@ -297,3 +297,9 @@ ask	scripts/gate.sh pass review
 ask	${CLAUDE_PLUGIN_ROOT}/scripts/gate.sh pass security
 ask	bash scripts/gate.sh pass review
 allow	scripts/gate.sh run verify
+ask	scripts/gate.sh plan approve my-plan
+ask	scripts/gate.sh plan skip "typo"
+ask	bash scripts/gate.sh plan skip "typo"
+allow	scripts/gate.sh plan status
+ask	printf x > .git/ultron/gates/review
+ask	cat .git/ultron/trusted

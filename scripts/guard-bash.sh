@@ -43,11 +43,12 @@ ask_gates() {
 }
 GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# gate_sub_ask <subcommand>: gate.sh subcommands that record an approval or attestation need the user's OK.
+# gate_sub_ask <subcommand> [arg]: gate.sh subcommands that record an approval or attestation need the user's OK.
 gate_sub_ask() {
   case "$1" in
     trust) ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
     pass) ask "gate.sh pass (records that verify, review or security passed)" ;;
+    plan) case "${2:-}" in approve | skip) ask "gate.sh plan $2 (records a plan approval or waiver)" ;; esac ;;
   esac
   return 0
 }
@@ -317,7 +318,12 @@ check_segment() {
 
   case "$name" in
     rm) check_rm "${args[@]}" ;;
-    gate.sh) gate_sub_ask "$(first_nonflag "${args[@]}")" ;;
+    gate.sh)
+      local -a gw=()
+      local gl
+      while IFS= read -r gl; do gw+=("$gl"); done < <(nonflags "${args[@]}")
+      gate_sub_ask "${gw[0]:-}" "${gw[1]:-}"
+      ;;
     git) check_git "${args[@]}" ;;
     cd | pushd)
       local target
@@ -398,14 +404,13 @@ check_segment() {
       esac
       local k=0 an=${#args[@]} script=''
       # `bash path/gate.sh trust`: same approval prompt as running gate.sh directly
-      local gi gs=0
+      local gi gs=0 gsub='' garg=''
       for gi in "${args[@]}"; do
-        if [ $gs -eq 1 ]; then
-          gate_sub_ask "$gi"
-          break
-        fi
+        if [ $gs -eq 1 ]; then gsub=$gi; gs=2; continue; fi
+        if [ $gs -eq 2 ]; then garg=$gi; break; fi
         case "${gi##*/}" in gate.sh) gs=1 ;; esac
       done
+      [ -n "$gsub" ] && gate_sub_ask "$gsub" "$garg"
       while [ $k -lt "$an" ]; do
         case "${args[$k]}" in
           -*c*)
@@ -671,6 +676,8 @@ analyze() {
 }
 
 analyze "$cmd" 0
+# gate records live in .git/ultron; hand-editing them would forge a gate or an approval.
+case "$cmd" in *.git/ultron*) ask "touching .git/ultron (gate and approval records)" ;; esac
 if [ -n "$ASK_REASON" ]; then
   [ -n "$GATE_DIR" ] && ASK_REASON="$ASK_REASON.$(gate_note)"
   jq -nc --arg r "ultron guard: $ASK_REASON needs your approval (standards: no push, merge, tag, publish or deploy without it)." \

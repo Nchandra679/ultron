@@ -128,6 +128,11 @@ out=$(hook hook-plan); check "plan: a recorded skip also silences" "" "$out"
 git checkout -q master 2>/dev/null || git checkout -q main
 printf '# Project config\n- test: true\n' >.ultron/project.md
 
+# --- state-file hook ---
+out=$(hook hook-state s1 "$repo/.git/ultron/gates/review")
+check "state: write into .git/ultron asks" 0 "$(printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision=="ask"' >/dev/null 2>&1 && echo 0 || echo 1)"
+out=$(hook hook-state s1 "$repo/a.txt"); check "state: ordinary file is quiet" "" "$out"
+
 # --- guard adds the gate note to push / pr create ---
 echo f >>a.txt
 gi() { jq -nc --arg c "$1" --arg d "$repo" '{tool_input:{command:$c},cwd:$d}' | ULTRON_GUARD_BRANCH=feature/x "$guard" 2>/dev/null; }

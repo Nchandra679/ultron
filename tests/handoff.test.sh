@@ -139,7 +139,9 @@ pre auto >/dev/null
 check "render: long file names still leave room for notes" 0 "$(has "$(h render "$repo")" 'keep me')"
 rm -rf "$longdir"
 h note clear >/dev/null
-check "precompact: no temp files left behind" 0 "$([ -z "$(ls "$gd" | grep -E '^handoff\.[A-Za-z0-9]{6}(\.tmp)?$')" ] && echo 0 || echo 1)"
+leftover=0
+for t in "$gd"/handoff.??????  "$gd"/handoff.??????.tmp; do [ -e "$t" ] && leftover=1; done
+check "precompact: no temp files left behind" 0 "$leftover"
 
 # size cap on what gets injected
 for i in $(seq 1 15); do h note add "$(printf 'n%02d ' "$i")$(printf 'y%.0s' $(seq 1 230))" >/dev/null; done

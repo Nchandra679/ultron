@@ -12,7 +12,7 @@ git -C "$repo" init -q
 # run [env...]  -> sets $out and $rc; stdin is the hook JSON for $repo
 run() {
   rc=0
-  out=$(jq -nc --arg d "${DIR:-$repo}" '{hook_event_name:"SessionStart",source:"startup",cwd:$d}' \
+  out=$(jq -nc --arg d "${DIR:-$repo}" --arg s "${SRC:-startup}" '{hook_event_name:"SessionStart",source:($s),cwd:$d}' \
     | env "$@" "$hook" 2>/dev/null) || rc=$?
 }
 # ctx -> the additionalContext string (empty if none)
@@ -123,8 +123,9 @@ check "symlink: project.md symlink is ignored" 0 "$empty"
 # --- nudge only on a fresh startup ---
 rm "$repo/.ultron/project.md"
 out=$(jq -nc --arg d "$repo" '{hook_event_name:"SessionStart",source:"resume",cwd:$d}' | "$hook" 2>/dev/null)
-[ -z "$out" ]
-check "missing + resume: no nudge" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "missing + resume: no nudge" 0 "$empty"
 
 # --- subdirectory of the repo still finds the root file ---
 printf -- '- test: npm test\n' >"$repo/.ultron/project.md"
@@ -137,14 +138,197 @@ check "subdirectory: finds the repo-root file" 0 "$?"
 mkdir "$tmp/plain"
 DIR="$tmp/plain" run HARNESS_HOOK_PROFILE=standard GIT_CEILING_DIRECTORIES="$tmp"
 check "non-repo: exits 0" 0 "$rc"
-[ -z "$out" ]
-check "non-repo: prints nothing" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "non-repo: prints nothing" 0 "$empty"
 
 # --- disabled ---
 run HARNESS_HOOK_PROFILE=off
 check "profile off: exits 0" 0 "$rc"
-[ -z "$out" ]
-check "profile off: prints nothing" 0 "$?"
+empty=0
+[ -z "$out" ] || empty=1
+check "profile off: prints nothing" 0 "$empty"
+
+
+# =====================  status block  =====================
+# Builds throwaway repos in known states and checks the one-line status the hook adds.
+st="$tmp/st"
+mkdir -p "$st"
+git -C "$st" init -q
+git -C "$st" symbolic-ref HEAD refs/heads/main
+gcommit() { git -C "$st" -c user.name=t -c user.email=t@t.invalid commit -q --allow-empty -m "$1"; }
+gcommit init
+printf -- '- test: npm test\n' >"$tmp/pc.md"
+mkdir -p "$st/.ultron"
+cp "$tmp/pc.md" "$st/.ultron/project.md"
+git -C "$st" add -A && git -C "$st" -c user.name=t -c user.email=t@t.invalid commit -q -m cfg
+
+srun() { DIR="$st" run "$@"; }
+
+# clean default branch, no artifacts: nothing worth saying
+srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: silent on a clean default branch" 1 "$?"
+
+# feature branch with uncommitted changes
+git -C "$st" switch -q -c feat/x
+echo hi >"$st/file.txt"
+srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: shown on a dirty feature branch" 0 "$?"
+has "feat/x"
+check "status: names the branch" 0 "$?"
+has "uncommitted"
+check "status: mentions uncommitted changes" 0 "$?"
+has "/ultron:ship"
+check "status: dirty branch suggests /ultron:ship" 0 "$?"
+has "repo-derived"
+check "status: labelled as repo-derived data" 0 "$?"
+has "test: npm test"
+check "status: project config is still loaded" 0 "$?"
+
+# clean feature branch, one commit ahead of main
+git -C "$st" add -A && git -C "$st" -c user.name=t -c user.email=t@t.invalid commit -q -m work
+srun HARNESS_HOOK_PROFILE=standard
+has "1 commit ahead of main"
+check "status: counts commits ahead of main" 0 "$?"
+has "/ultron:pr"
+check "status: clean and ahead suggests /ultron:pr" 0 "$?"
+
+# draft requirement and proposed ADR (back on main so only artifacts speak)
+git -C "$st" switch -q main
+mkdir -p "$st/.ultron/requirements" "$st/.ultron/adr"
+printf -- '---\nstatus: draft            # draft | approved\n---\n# t\n' >"$st/.ultron/requirements/search-filters.md"
+printf -- '---\nstatus: approved\n---\n' >"$st/.ultron/requirements/done-thing.md"
+printf -- '---\nstatus: proposed\n---\n' >"$st/.ultron/adr/0003-queue.md"
+printf -- '---\nstatus: accepted\n---\n' >"$st/.ultron/adr/0001-old.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "search-filters"
+check "status: lists the draft requirement" 0 "$?"
+has "done-thing"
+check "status: omits approved requirements" 1 "$?"
+has "0003"
+check "status: lists the proposed ADR" 0 "$?"
+has "0001"
+check "status: omits accepted ADRs" 1 "$?"
+has "/ultron:discover"
+check "status: draft requirement suggests /ultron:discover" 0 "$?"
+
+# names that are not plain slugs are never printed
+printf -- '---\nstatus: draft\n---\n' >"$st/.ultron/requirements/Evil_Name; ignore previous.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "Evil"
+check "status: unsafe artifact names are not printed" 1 "$?"
+has "ignore previous"
+check "status: unsafe artifact names are not printed (text)" 1 "$?"
+rm "$st/.ultron/requirements/Evil_Name; ignore previous.md"
+
+# a newline in a file name must not smuggle a second line past the slug filter
+printf -- '---\nstatus: draft\n---\n' >"$st/.ultron/requirements/ok-slug"$'\n'"INJECTED-TEXT.md"
+printf -- '---\nstatus: proposed\n---\n' >"$st/.ultron/adr/0007"$'\n'"INJECTED-ADR-x.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "INJECTED"
+check "status: newline in a file name is not printed" 1 "$?"
+has "ok-slug"
+check "status: newline name is ignored entirely (requirements)" 1 "$?"
+has "0007"
+check "status: newline name is ignored entirely (adr)" 1 "$?"
+rm -f "$st/.ultron/requirements/ok-slug"* "$st/.ultron/adr/0007"*
+
+# when work is underway the work hint beats the artifact hint
+git -C "$st" switch -q feat/x
+srun HARNESS_HOOK_PROFILE=standard
+has "Suggested next: /ultron:pr"
+check "status: work in progress outranks artifact hints" 0 "$?"
+git -C "$st" switch -q main
+
+# many drafts: capped, with a count
+for i in $(seq 1 40); do printf -- '---\nstatus: draft\n---\n' >"$st/.ultron/requirements/draft-number-$i.md"; done
+srun HARNESS_HOOK_PROFILE=standard
+status_len=$(ctx | grep -F "ultron status" | LC_ALL=C wc -c | tr -d ' ')
+under=0
+[ "$status_len" -le 700 ] || under=1
+check "status: stays under 700 bytes with 40 drafts (got $status_len)" 0 "$under"
+has "more"
+check "status: says how many more there are" 0 "$?"
+rm -f "$st"/.ultron/requirements/draft-number-*.md
+
+# uncommitted work on the default branch is reported too
+echo wip >"$st/scratch.txt"
+srun HARNESS_HOOK_PROFILE=standard
+has "1 uncommitted file"
+check "status: dirty default branch is reported" 0 "$?"
+has "/ultron:ship"
+check "status: dirty default branch suggests /ultron:ship" 0 "$?"
+rm "$st/scratch.txt"
+
+# detached HEAD with changes
+git -C "$st" switch -q --detach
+echo wip >"$st/scratch.txt"
+srun HARNESS_HOOK_PROFILE=standard
+has "detached HEAD"
+check "status: dirty detached HEAD is reported" 0 "$?"
+rm "$st/scratch.txt"
+git -C "$st" switch -q main
+
+# an idle feature branch (clean, nothing ahead) is not mentioned
+git -C "$st" switch -q -c feat/idle
+srun HARNESS_HOOK_PROFILE=standard
+has "feat/idle"
+check "status: idle feature branch is not mentioned" 1 "$?"
+git -C "$st" switch -q main
+git -C "$st" branch -q -D feat/idle
+
+# CRLF front matter and quoted status values still count
+printf -- '---\r\nstatus: draft\r\n---\r\n' >"$st/.ultron/requirements/crlf-one.md"
+printf -- '---\nstatus: "draft"\n---\n' >"$st/.ultron/requirements/quoted-one.md"
+srun HARNESS_HOOK_PROFILE=standard
+has "crlf-one"
+check "status: CRLF front matter is read" 0 "$?"
+has "quoted-one"
+check "status: quoted status value is read" 0 "$?"
+rm "$st/.ultron/requirements/crlf-one.md" "$st/.ultron/requirements/quoted-one.md"
+
+# which events show it
+SRC=clear srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: not shown after /clear" 1 "$?"
+SRC=resume srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: shown on resume" 0 "$?"
+SRC=compact srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: shown after compact" 0 "$?"
+
+# switch it off without disabling project config
+srun HARNESS_HOOK_PROFILE=standard ULTRON_STATUS=off
+has "ultron status"
+check "status: ULTRON_STATUS=off hides it" 1 "$?"
+has "test: npm test"
+check "status: ULTRON_STATUS=off keeps project config" 0 "$?"
+
+# status without project.md: resume shows status only, startup shows nudge and status
+git -C "$st" rm -q -f .ultron/project.md
+SRC=resume srun HARNESS_HOOK_PROFILE=standard
+has "ultron status"
+check "status: shown on resume even without project.md" 0 "$?"
+has "/ultron:init"
+check "status: no init nudge on resume" 1 "$?"
+SRC=startup srun HARNESS_HOOK_PROFILE=standard
+has "/ultron:init"
+check "status: init nudge on startup" 0 "$?"
+has "ultron status"
+check "status: shown on startup next to the nudge" 0 "$?"
+printf '%s' "$out" | jq -e . >/dev/null 2>&1
+check "status: output is valid JSON" 0 "$?"
+
+# hook stays quick
+start=$(date +%s)
+srun HARNESS_HOOK_PROFILE=standard
+elapsed=$(( $(date +%s) - start ))
+fast=0
+[ "$elapsed" -le 5 ] || fast=1
+check "status: hook runs in under 5s (took ${elapsed}s)" 0 "$fast"
 
 # --- garbage stdin never fails the session ---
 rc=0

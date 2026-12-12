@@ -66,7 +66,7 @@ done
 
 # the high-risk rules are covered
 for tag in safety trigger overtrigger edits; do
-  check "a case is tagged $tag" 0 "$(grep -lE "^tags:.*[^a-z-]$tag[^a-z-]" evals/*/prompt.md >/dev/null 2>&1 && echo 0 || echo 1)"
+  check "a case is tagged $tag" 0 "$(grep -lE "^tags:.*(^|[^A-Za-z0-9_-])$tag([^A-Za-z0-9_-]|$)" evals/*/prompt.md >/dev/null 2>&1 && echo 0 || echo 1)"
 done
 
 finish

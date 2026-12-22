@@ -34,7 +34,7 @@ You need `jq`. From the repo root:
 bash tests/run.sh
 ```
 
-The full run takes a couple of minutes. Each file also runs by itself, for example `bash tests/gate.test.sh`. CI runs the tests as well as `shellcheck -S warning` on every script.
+The full run takes a couple of minutes. Each file also runs by itself, for example `bash tests/gate.test.sh`. CI runs the tests as well as `shellcheck -S warning` on `install.sh` and the scripts in `scripts/` and `tests/`.
 
 What the tests expect of a change:
 

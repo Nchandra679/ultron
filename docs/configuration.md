@@ -63,7 +63,7 @@ All of these are read by the hooks. The switches accept only the exact value `of
 | `ULTRON_MEMORY_MAX` | `1500` | Most bytes of lessons to load; must be a whole number |
 | `ULTRON_HANDOFF` | `on` | `off` disables the handoff and its notes |
 
-The shell guard, secret scan and formatter have no switch of their own. Only `HARNESS_HOOK_PROFILE=off` turns them off.
+The shell guard, secret scan, formatter and the prompt for editing gate records have no switch of their own. Only `HARNESS_HOOK_PROFILE=off` turns them off.
 
 `ULTRON_GUARD_BRANCH` also exists, for ultron's own tests. Do not set it: it makes the guard believe you are on a different branch.
 

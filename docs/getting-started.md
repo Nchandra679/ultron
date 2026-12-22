@@ -69,7 +69,7 @@ Create a branch, then describe what you want:
 
 Claude investigates and presents a goal, the files involved, steps, risks and how it will verify the result. Then it stops. Ask for changes, or approve it.
 
-When you approve, Claude records the approval, and Claude Code asks you to allow a command ending in `gate.sh plan approve`. `gate.sh` is the script ultron uses to record approvals and check results. The prompt is expected: ultron asks whenever an approval is recorded, so that Claude cannot do it without you knowing.
+When you approve, Claude records the approval, and Claude Code asks you to allow a command containing `gate.sh plan approve`. `gate.sh` is the script ultron uses to record approvals and check results. The prompt is expected: ultron asks whenever an approval is recorded, so that Claude cannot do it without you knowing.
 
 If you are not sure what to build yet, start with `/ultron:discover`. If there are several reasonable designs, use `/ultron:design` before planning.
 
@@ -106,7 +106,7 @@ This step usually relies on the [GitHub CLI](https://cli.github.com/) (`gh`), so
 
 ## Next steps
 
-- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Both stop for your approval.
+- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Release stops before tagging or publishing, and deploy stops before production.
 - Come back later and run `/ultron:lifecycle` to see where you left off.
 - To require an approved plan before code edits, turn on [`require-plan`](configuration.md#require-plan).
 - To see exactly what is blocked and what is not, read [Hooks and guardrails](hooks.md).

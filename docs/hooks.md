@@ -41,7 +41,7 @@ Script: [`guard-bash.sh`](../scripts/guard-bash.sh)
 
 ### Blocked
 
-When the guard recognises one of these, Claude cannot run it. If you want it to happen, run it yourself in a terminal. [Limits](#limits) lists forms it does not recognise.
+When the guard recognises one of these, Claude cannot run it. If you want it to happen, run it yourself in a terminal. [Limits](#limits) lists some forms it does not recognise.
 
 | Kind | Examples |
 |---|---|
@@ -111,7 +111,7 @@ A gate records that a check passed **for the exact code in your working tree**. 
 
 Review and security are statements by Claude that the review was clean. The script cannot check them, which is why recording one prompts you. Editing the record files by hand prompts too. A project with no runnable commands can record verify by hand with a note, which also prompts.
 
-**When Claude finishes**, the hook checks whether Claude edited code in this session and verify is not current. If so, it sends Claude back once to run the checks. If Claude then finishes anyway, it is allowed to. Editing only Markdown or `.ultron/` files does not trigger this.
+**When Claude finishes**, the hook checks whether Claude edited code in this session and verify is not current. If so, it sends Claude back once to run the checks. If Claude then finishes anyway, it is allowed to. Editing only Markdown or `.ultron/` files does not trigger this by itself, but if code was edited earlier in the session, a later Markdown edit makes verify stale and does.
 
 **When Claude pushes or opens a pull request**, the prompt names verify and review if they are not current. It does not prevent the push, and it does not mention the security gate.
 
@@ -193,11 +193,11 @@ The guardrails catch common mistakes. They will not stop someone, or a model, th
 In particular:
 
 - **Scripts and indirection get past the shell guard.** It reads the command text and does not expand variables. `npm run deploy`, `make deploy` and `./deploy.sh` run with no prompt, as does an alias, or a script that calls `git push -f`. `git push origin $BRANCH` still prompts, but is not blocked when `$BRANCH` is `main`.
-- **Commands inside `if`, `for`, `while`, `{ }` or after `!` are not checked.** For example, `if make test; then git push origin main; fi` runs with no block or prompt. This is a known problem.
+- **A command written directly after `if`, `then`, `do`, `{` or `!` on the same line is not checked.** For example, `if make test; then git push origin main; fi` runs with no block or prompt. Later commands in the block, or ones on their own line, are checked. This is a known problem.
 - **Options before the subcommand can hide it.** `helm -n prod upgrade app` and `npm --prefix app publish` do not prompt.
 - **SQL from a file or heredoc is not read**, such as `psql < drop.sql`.
 - **Only `main` and `master` are protected.** If your default branch has another name, a push to it prompts like any other.
-- **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, most cloud CLIs and `gh api` run without an ultron prompt.
+- **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
 - **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
 - **Without `jq` every hook is off**, and there may be no visible warning.

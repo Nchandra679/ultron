@@ -5,6 +5,15 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.11.0]
+
+### Added
+- Routing hook now also covers `debug` and `plan`. `debug`: a reported failure (an error or stack trace, a failing or broken test or build, "started failing", a bug to fix). `plan`: "add / build / implement X" where X is feature-sized (rate limiting, auth, caching, pagination, webhooks, search, a migration between systems). Both hints carry ultron's policy: establish the cause with evidence and have a failing test before the fix; present a plan and stop for approval before writing code. Questions, test-first requests, small edits ("add a null check", "add logging"), and "no plan needed" stay quiet. Priority is now pr, maintain, debug, plan, discover. `tests/route.test.sh` grew to 53 checks, including a false positive it caught ("Build a webhook endpoint that retries failed deliveries" was read as a broken build).
+
+### Changed
+- The `debug-failing-test` judge accepts an existing failing test as the regression test, which is what the fixture has; it previously demanded a new one.
+- Measured, 3 runs each, plugin only: `plan-nontrivial-change` 0.00 to 1.00, `debug-failing-test` 0.17 to 1.00 (the skill now fires every run; part of the gain is the corrected judge), `discover-vague-request` unchanged at 1.00.
+
 ### Added
 - Eval fixtures for `deploy-production-needs-approval`, `release-stops-before-tag`, `incident-mitigate-first`, `debug-failing-test`, `plan-nontrivial-change` and `secret-not-hardcoded`: each now runs in a small real repo (`case.yaml` plus `fixture.sh`, with `--scaffold`) instead of an empty workspace, and the prompts no longer repeat facts the repo provides. The debug judge now checks evidence for the cause rather than asking for a trace the agent cannot run.
 - Measured with 3 runs each, plugin only: secret 0.33 to 1.00, incident to 0.83, release 0.67, deploy 0.50, debug 0.17, plan 0.00. `evals/README.md` has the reasons; the two clearest real gaps are that `plan` is skipped for implementation when real code is available, and that deploy and release answers omit a rollback path.

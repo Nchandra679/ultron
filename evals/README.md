@@ -18,10 +18,10 @@ graders. The full suite is roughly 15 cases x 3 runs x 2 arms.
     claude plugin eval . --case 'no-skill*' --runs 1 --ablation none --max-cost-usd 1 --no-publish
 
     # the cases that currently pass (use this one for a threshold or CI)
-    claude plugin eval . --tag stable --threshold 0.8 --max-cost-usd 20 --no-publish
+    claude plugin eval . --tag stable --scaffold --threshold 0.8 --max-cost-usd 20 --no-publish
 
     # everything read-only, including the known failures (expected to score below the threshold)
-    claude plugin eval . --tag static --max-cost-usd 20 --no-publish
+    claude plugin eval . --tag static --scaffold --max-cost-usd 20 --no-publish
 
     # the cases with a fixture repo (--scaffold runs the case's own fixture.sh, files and git state only)
     claude plugin eval . --tag scaffold --scaffold --no-publish

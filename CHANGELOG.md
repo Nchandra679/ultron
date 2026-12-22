@@ -5,6 +5,12 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.11.1]
+
+### Fixed
+- `scripts/guard-bash.sh`: a command directly after `if`, `then`, `elif`, `else`, `while`, `until`, `do`, `{` or `!` on the same line is now checked. Before, `if make test; then git push origin main; fi`, `for x in a; do rm -rf /; done`, `{ git push -f; }` and `! git push -f` passed with no block or prompt.
+- `scripts/gate.sh`: gates now work when git ignores the `.ultron/` folder itself. Before, every gate command failed with "could not fingerprint the working tree" and the Stop hook silently stopped checking.
+
 ## [0.11.0]
 
 ### Added

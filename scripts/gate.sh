@@ -49,10 +49,18 @@ setup() {
 
 fingerprint() {
   local tmp idx rc
+  local -a paths=(. ':(exclude).ultron')
   idx=$(git -C "$ROOT" rev-parse --absolute-git-dir)/index
   tmp=$(mktemp "${TMPDIR:-/tmp}/ultron-idx.XXXXXX") || return 1
   if [ -f "$idx" ]; then cp "$idx" "$tmp"; else rm -f "$tmp"; fi
-  (cd "$ROOT" && GIT_INDEX_FILE=$tmp git add -A -- . ':(exclude).ultron' >/dev/null 2>&1 \
+  # git add fails when a pathspec, even an exclude, names an ignored directory. If .ultron/ itself
+  # is ignored, drop it from the temporary index instead; add then skips it as an ignored path.
+  if git -C "$ROOT" check-ignore -q --no-index .ultron 2>/dev/null; then
+    paths=(.)
+    GIT_INDEX_FILE=$tmp git -C "$ROOT" rm -r -f -q --cached --ignore-unmatch -- .ultron >/dev/null 2>&1 \
+      || { rm -f "$tmp"; return 1; }
+  fi
+  (cd "$ROOT" && GIT_INDEX_FILE=$tmp git add -A -- "${paths[@]}" >/dev/null 2>&1 \
     && GIT_INDEX_FILE=$tmp git write-tree 2>/dev/null)
   rc=$?
   rm -f "$tmp"

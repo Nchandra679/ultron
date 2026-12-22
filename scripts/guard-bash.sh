@@ -292,11 +292,12 @@ check_segment() {
   CS_CMD=''
   CS_TEXT="${w[*]}"
 
-  # skip VAR=val prefixes and wrapper commands (sudo, env, time, ...)
+  # skip VAR=val prefixes, shell keywords and wrapper commands (sudo, env, time, ...)
   while [ $i -lt $n ]; do
     word=${w[$i]}
     case "$word" in
       [A-Za-z_]*=*) i=$((i + 1)) ;;
+      if | then | elif | else | while | until | do | '{' | '!') i=$((i + 1)) ;;
       sudo | doas | env | command | builtin | nohup | time | exec | nice | ionice | stdbuf | timeout)
         i=$((i + 1))
         while [ $i -lt $n ]; do

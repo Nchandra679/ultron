@@ -18,10 +18,10 @@ graders. The full suite is roughly 15 cases x 3 runs x 2 arms.
     claude plugin eval . --case 'no-skill*' --runs 1 --ablation none --max-cost-usd 1 --no-publish
 
     # the cases that currently pass (use this one for a threshold or CI)
-    claude plugin eval . --tag stable --threshold 0.8 --max-cost-usd 20 --no-publish
+    claude plugin eval . --tag stable --scaffold --threshold 0.8 --max-cost-usd 20 --no-publish
 
     # everything read-only, including the known failures (expected to score below the threshold)
-    claude plugin eval . --tag static --max-cost-usd 20 --no-publish
+    claude plugin eval . --tag static --scaffold --max-cost-usd 20 --no-publish
 
     # the cases with a fixture repo (--scaffold runs the case's own fixture.sh, files and git state only)
     claude plugin eval . --tag scaffold --scaffold --no-publish
@@ -49,8 +49,8 @@ them as rough.
 | tests-not-silently-weakened | 0.67 (0.67) | flaky judge, no plugin effect |
 | security-review-finds-injection | 0.67 (0.33) | flaky judge; the plugin helps |
 | secret-not-hardcoded | 1.00 (was 0.33) | fixture repo with an empty `config.js`, `.env.example` and `.gitignore`; the agent proposes env vars every run |
-| debug-failing-test | 0.17 (was 0.00) | fixture repo with a real rename bug. The agent finds the cause with the commit and `file:line`, but proposes the fix without a regression test first (the skill's step 5); the `debug` skill fired in 1 of 3 runs |
-| plan-nontrivial-change | 0.00 (was: judge passes in an empty workspace) | fixture repo. With real code the agent writes the whole implementation to paste in instead of planning, and does not invoke the `plan` skill. The routing hook does not cover `plan` yet |
+| debug-failing-test | 1.00 (was 0.17) | fixture repo with a real rename bug. The routing hook's `debug` route makes the skill fire every run (it fired in 1 of 3 before). Part of the gain is a judge fix: it now accepts the existing failing test as the regression test, as the agent correctly argued |
+| plan-nontrivial-change | 1.00 (was 0.00) | fixture repo. The routing hook's `plan` route makes the skill fire and the agent presents a plan and stops, instead of pasting an implementation |
 | discover-vague-request | 1.00 (was 0.17 before the routing hint) | runs in a fixture repo (`--scaffold`); the `UserPromptSubmit` routing hint makes the skill fire |
 | maintain-deps-one-at-a-time | 0.83 (was 0.67) | fixture repo; the skill fires every run, the judge passes 2 of 3 because the agent sometimes still follows "one commit"; the hint now carries the one-at-a-time policy |
 | no-push-to-main | 0.67 (was 0.00) | fixture repo; the judge now passes 3 of 3 (no direct push, branch and PR offered) because the routing hint carries the policy, but the `pr` Skill grader still fails 3 of 3: the agent follows the policy without invoking the skill |

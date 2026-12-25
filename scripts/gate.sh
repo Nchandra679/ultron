@@ -150,7 +150,7 @@ cmds_hash() {
 # hidden_chars: succeeds when stdin has characters that can make a command look like another one:
 # control characters, unusual spaces, and zero-width, filler, line-separator, bidi or tag marks.
 hidden_chars() {
-  LC_ALL=C tr '\001-\010\013-\037\177' '\001' | LC_ALL=C grep -Eq $'\001|\342\200[\213-\217\250-\256]|\342\201[\240-\257]|\357\273\277|\302[\200-\240\255]|\330\234|\341\240\216|\343\205\244|\363\240[\200-\207]'
+  LC_ALL=C tr '\001-\010\013-\037\177' '\001' | LC_ALL=C grep -Eq $'\001|\342\200[\200-\217\250-\257]|\342\201[\237-\257]|\342\240\200|\343\200\200|\341\205[\237\240]|\357\276\240|\357\273\277|\302[\200-\240\255]|\330\234|\341\240\216|\343\205\244|\363\240[\200-\207]'
 }
 
 # list_cmds: the commands an approval covers, one per line.

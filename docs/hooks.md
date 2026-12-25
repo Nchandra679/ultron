@@ -146,11 +146,13 @@ If the tool is missing, nothing happens. If it fails, Claude sees the error, whi
 
 It formats the whole file and does not check whether your project uses that tool. It also does not look in `node_modules/.bin`, so a copy of prettier installed only in the project is not used.
 
+Formatters run without asking you. Prettier loads the repo's own config, which can contain code, so think twice before editing files in a repo you do not trust with a global prettier installed.
+
 ## Fast checks
 
 Script: [`gate.sh`](../scripts/gate.sh), called by `post-edit.sh` once the formatter is done
 
-Off until you fill in `lint-fast` or `typecheck` in [`.ultron/project.md`](configuration.md#fast-checks). After each edit, the commands run from the repo root. If one fails, Claude sees the first 40 lines of its output and can fix the problem straight away. The edit itself is not undone. If both pass, nothing is added.
+Off until you fill in `lint-fast` or `typecheck` in [`.ultron/project.md`](configuration.md#fast-checks). After each edit, the commands run from the repo root. If one fails, Claude sees the start of its output (at most 40 lines or 3,000 bytes) and can fix the problem straight away. The edit itself is not undone. If both pass, nothing is added.
 
 **They need your approval first**, through the same `gate.sh trust` prompt as the [verify commands](#gates-verify-review-and-security), because they run by themselves with your privileges. Until then nothing runs, and Claude is told once per session to show you the commands. Changing any approved command, including `build`, `lint` or `test`, stops the fast checks until you approve again. Read the list in the prompt, not the file: when a field appears twice, the first one counts, even inside a comment. The approval covers the command text only: with `npm run lint:fast`, a later change to that script in `package.json` is not noticed.
 

@@ -306,6 +306,8 @@ ask	printf x > .git/worktrees/wt/ultron/trusted
 ask	printf x > .git/modules/s/ultron/trusted
 ask	printf x > .git//ultron/trusted
 ask	printf x > .GIT/Ultron/gates/review
+ask	rm -r ".git/ultron"
+allow	cat .git/worktrees/ultron-wt/HEAD
 ask	cd .git/worktrees/w; printf x > ultron/gates/review
 ask	cd .git && printf x > ultron/trusted
 allow	cat .git/worktrees/wt/HEAD /Users/me/ultron/README.md

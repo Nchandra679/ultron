@@ -4,7 +4,7 @@ description: Use when asked to review code or a diff for security, vulnerabiliti
 ---
 # Security review
 
-1. Scope: `git diff` plus any trust boundaries it touches.
+1. Scope: the diff you were given, or `git diff` if none, plus any trust boundaries it touches. A recorded result covers all the code, so before recording one, review everything that differs from the default branch, including untracked files.
 2. Check against OWASP-style risks: injection (SQL/command/template), XSS, authN/authZ and IDOR, SSRF, path traversal, insecure deserialization, CSRF, unsafe file upload, weak crypto, sensitive data in logs.
 3. Secrets: grep the diff and history for keys, tokens, passwords, private keys, `.env` contents.
 4. Dependencies: run available audit tools (`npm audit`, `pip-audit`, `cargo audit`, `govulncheck`, `trivy`). Flag new or unpinned deps.

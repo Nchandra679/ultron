@@ -687,7 +687,7 @@ analyze "$cmd" 0
 # gate records live in .git/ultron; hand-editing them would forge a gate or an approval.
 # In a linked worktree or submodule they live deeper, such as .git/worktrees/<name>/ultron.
 lc=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]') # macOS file systems usually ignore case
-if [[ $lc =~ \.git/([^[:space:]]*/)?ultron || $lc =~ ultron/(trusted|gates/|plans/) ]]; then
+if [[ $lc =~ \.git/([^[:space:]]*/)?ultron([^a-z0-9._-]|$) || $lc =~ ultron/(trusted|gates/|plans/) ]]; then
   ask "touching .git/ultron (gate and approval records)"
 fi
 if [ -n "$ASK_REASON" ]; then

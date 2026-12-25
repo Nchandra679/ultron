@@ -146,7 +146,8 @@ commands/ship.md|only if the fingerprint is the same and `gate.sh status` shows 
 commands/ship.md|A pass verdict is not their approval
 commands/secure.md|has `"verdict": "pass"` and `"blockers": []`
 commands/secure.md|a missing or malformed block is never a pass
-commands/secure.md|After any fix, launch the agent again
+commands/secure.md|and launch the agent again on the full diff
+commands/secure.md|the fingerprint is still the one noted before that launch
 agents/reviewer.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`
 agents/security-reviewer.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`
 agents/tester.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`

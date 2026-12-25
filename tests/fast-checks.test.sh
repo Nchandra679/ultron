@@ -116,6 +116,11 @@ for f in "$evil/src/a.txt" "$evil/HEAD"; do
   check "a planted git config does not run before approval: ${f##*/}" no "$(ran)"
   check "that file is still checked against the real repo's approval" 0 "$(has "$OUT" "NOT run")"
 done
+mkdir -p "$evil/.ultron"
+printf -- '- typecheck: echo planted\n' >"$evil/.ultron/project.md"
+git config -f "$evil/config" core.worktree .
+SID=evil-self edit "$evil/src/a.txt"
+check "the real repo's commands are named, not the planted ones" "0 1" "$(has "$OUT" "from $repo exactly") $(has "$OUT" planted)"
 trust
 edit "$evil/src/a.txt"
 check "a planted git config does not run after approval either" no "$(ran)"
@@ -277,7 +282,7 @@ check "control characters in a command are refused" 1 "$?"
 config "- lint-fast: echo a $(printf '\342\200\256')b"
 "$gate" trust >/dev/null 2>&1
 check "bidi marks in a command are refused" 1 "$?"
-for c in '\330\234' '\302\205' '\302\240' '\302\255' '\341\240\216' '\343\205\244' '\363\240\201\201' '\342\200\213' '\357\273\277'; do
+for c in '\330\234' '\302\205' '\302\240' '\302\255' '\341\240\216' '\343\205\244' '\342\200\212' '\343\200\200' '\342\240\200' '\363\240\201\201' '\342\200\213' '\357\273\277'; do
   # shellcheck disable=SC2059 # the escapes are the point
   config "- lint-fast: echo a$(printf "$c")b"
   "$gate" trust >/dev/null 2>&1

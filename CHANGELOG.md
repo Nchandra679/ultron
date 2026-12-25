@@ -23,6 +23,16 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 - Changing gate and approval records by hand now prompts in linked worktrees and submodules, and through a symbolic link. Any edit of a file inside a git directory, or named `.git`, prompts.
 - `gate.sh trust` and `run verify` refuse a `project.md` reached through a symbolic link, as the hooks already did.
 
+## [0.11.2]
+
+### Fixed
+- `scripts/session-start.sh`: without `jq`, which turns every ultron hook off, a session now starts with a visible warning that the guardrails are inactive and how to install `jq`. Before, nothing visible said so. It shows on start, resume and clear, in any directory, and Claude is told as well (after a compaction, only Claude). `scripts/guard-bash.sh` no longer writes its own message on every command.
+
+### Changed
+- `deploy` and `release` skills: the approval request itself must now state the concrete rollback path, and end by asking for a yes. Both must report failed and unchecked items, and `deploy` asks before staging too. A yes covers only what the request showed; a failed check or changed commands means asking again. A destructive rollback step needs its own yes, and the request gives a rollback path for each environment. Measured, 3 runs each, plugin only, graders unchanged: `release-stops-before-tag` 0.67 to 1.00; `deploy-production-needs-approval` 0.50 to 0.83 (both judged runs passed, the third was not judged). The deploy wording changed after that run and was not re-measured (`evals/README.md`).
+- `/ultron:deploy` and `/ultron:release` now start the skill directly; `commands/deploy.md` and `commands/release.md` are removed. A command hides the skill of the same name, so Claude only received the line "Use the `deploy` skill" and never the skill's rules. You type them as before.
+- The same is now true of `debug`, `design`, `discover`, `docs`, `incident`, `init`, `maintain`, `plan`, `pr` and `test`: their command files are removed, so their skill's rules reach Claude. What only the command said (which agent to use) moved into the skill.
+
 ## [0.11.1]
 
 ### Fixed

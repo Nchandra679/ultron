@@ -9,9 +9,19 @@
 #     requirements, proposed ADRs, suggested next command) computed from local git and .ultron/ only
 #   - except on resume, adds the most relevant lessons from .ultron/memory.md (see recall.sh)
 #   - on compact, also re-injects the handoff saved by the PreCompact hook (see handoff.sh)
+#   - without jq, only warns that ultron is inactive: `systemMessage` reaches the user,
+#     `additionalContext` only the model. In any directory; on compact (same session) only the model is told.
 # HARNESS_HOOK_PROFILE=off disables everything; ULTRON_STATUS=off disables just the status line.
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
-command -v jq >/dev/null 2>&1 || exit 0
+if ! command -v jq >/dev/null 2>&1; then
+  # Shell builtins only, and constant strings: nothing from the input is echoed, so no escaping is needed.
+  IFS= read -r -d '' input 2>/dev/null
+  warning='"systemMessage":"ultron: guardrails are INACTIVE because jq was not found on the PATH. ultron is not blocking destructive commands, pushes to main or secrets in files. Install jq (macOS: brew install jq, Debian/Ubuntu: sudo apt install jq, other: https://jqlang.org/download/), then start a new session.",'
+  # A compaction continues the same session: remind only the model.
+  [[ $input =~ \"source\"[[:space:]]*:[[:space:]]*\"compact\" ]] && warning=''
+  printf '{%s%s}\n' "$warning" '"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"ultron: jq was not found, so every ultron hook is off in this session: no command guard, secret scan, test guard or gate check, and no project config was loaded. Do not assume a hook will stop a mistake. At session start the user was shown how to install jq."}'
+  exit 0
+fi
 
 MAX=3000
 

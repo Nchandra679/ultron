@@ -1,12 +1,13 @@
 ---
 name: plan
 description: Use before implementing any feature or non-trivial change ("add X", "build Y", "migrate Z"), even if the user just says to do it. Produces a short plan with scope, steps, risks and verification, and waits for approval before touching code.
+argument-hint: <what you want to build or fix>
 ---
 # Plan first
 
 0. If `.ultron/requirements/` or `.ultron/adr/` has relevant docs, read them first.
 1. Restate the goal in one sentence.
-2. List files likely to change (use grep/glob, don't guess).
+2. List files likely to change (use grep/glob, don't guess). Delegate the investigation to the `planner` agent.
 3. Break work into steps small enough to verify individually.
 4. Name risks and unknowns; resolve cheap ones by reading code.
 5. Define how success is verified (tests, commands, manual check).

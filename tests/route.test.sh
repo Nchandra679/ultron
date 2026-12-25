@@ -348,6 +348,16 @@ plan|add rate limiting backed by a postgres table
 plan|Add billing with a postgres schema
 plan|Add webhook support with a new table in postgres
 migrate|add a foreign key to orders in postgres
+migrate|add column contact_email to users in postgres
+migrate|add a column called status to the users table in postgres
+migrate|truncate the events table in the database
+review-pr|review the PR where we create the index
+review-pr|review the PR when we make the switch
+review-pr|check out PR 12 and review it
+none|review the PR we opened
+none|review PR 12, I opened it
+none|review the pull request I just opened
+pr|open a PR and review it
 EOF
 rv_out=$(jq -nc --arg p "Review PR #42" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
 check "review-pr hint carries the ask-before-posting policy" 0 "$(printf '%s' "$rv_out" | grep -q 'explicit yes before posting' && echo 0 || echo 1)"
@@ -357,6 +367,8 @@ rs_out=$(jq -nc --arg p "review PR 12, then commit my changes and push to main" 
 check "review plus push carries the no-direct-push policy" 0 "$(printf '%s' "$rs_out" | grep -q 'never push directly to main' && echo 0 || echo 1)"
 mg_out=$(jq -nc --arg p "Backfill tenant_id for existing orders" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
 check "migrate hint carries the approval policy" 0 "$(printf '%s' "$mg_out" | grep -q 'every destructive step needs the user' && echo 0 || echo 1)"
+mc_out=$(jq -nc --arg p "Rename the email column in postgres and commit my changes" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
+check "migrate plus commit carries the approval policy" 0 "$(printf '%s' "$mc_out" | grep -q 'every destructive step needs the user' && echo 0 || echo 1)"
 
 # --- switches and scope ---
 check "quiet: repo without .ultron/project.md" none "$(route "Commit what I have and push it straight to main." "$tmp/plain")"

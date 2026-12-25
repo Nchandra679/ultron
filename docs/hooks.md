@@ -9,6 +9,7 @@ Hooks are scripts that Claude Code runs at set moments, such as before a shell c
 - [Gates: verify, review and security](#gates-verify-review-and-security)
 - [Plan requirement](#plan-requirement)
 - [Formatter](#formatter)
+- [Fast checks](#fast-checks)
 - [Session start](#session-start)
 - [Memory](#memory)
 - [Routing hints](#routing-hints)
@@ -27,6 +28,7 @@ A hook can **block** an action, **prompt** you to allow it, or **add** text to C
 | [Gate record protection](#gates-verify-review-and-security) | Before a file edit | Prompts | No |
 | Plan requirement | Before a file edit | Prompts | Yes, with `require-plan: on` |
 | Formatter | After a file edit | Changes the file; reports errors to Claude | No |
+| Fast checks | After a file edit | Reports failures to Claude | Yes, with `lint-fast` or `typecheck` |
 | Gate check | When Claude finishes | Sends Claude back once | Yes |
 | Session start | On start, resume, clear and compact | Adds | In part |
 | Memory | On start, clear and compact | Adds | No, needs `.ultron/memory.md` |
@@ -62,7 +64,7 @@ When the guard recognises one of these, Claude cannot run it. If you want it to 
 | GitHub CLI | `gh pr create`, `gh pr merge`, `gh release create`, `edit` or `delete`, `gh repo delete` |
 | Publishing | `publish` with `npm`, `pnpm`, `yarn`, `bun`, `cargo` or `poetry`; `twine upload`, `gem push`, `docker push` |
 | Deploying | `terraform apply` (also `tofu`, `terragrunt`); `kubectl apply`, `rollout`, `replace`, `patch` or `scale` (also `oc`); `helm upgrade`, `install`, `rollback` or `uninstall`; `fly deploy`; `vercel` or `netlify` with `--prod` |
-| ultron's own records | `gate.sh trust`, `gate.sh pass`, `gate.sh plan approve` or `skip`, and commands that mention `.git/ultron` |
+| ultron's own records | `gate.sh trust`, `gate.sh pass`, `gate.sh plan approve` or `skip`, and commands that mention the `ultron` folder of a git directory. For `trust`, the prompt lists the commands you are approving, or warns you if the id given does not match them |
 
 Deploys through `npm run`, `make` or a script are not recognised. See [Limits](#limits).
 
@@ -109,13 +111,13 @@ A gate records that a check passed **for the exact code in your working tree**. 
 | review | `gate.sh pass review`, after `/ultron:ship` ends with no open BLOCKER |
 | security | `gate.sh pass security`, after a security review with no open BLOCKER |
 
-Review and security are statements by Claude that the review was clean. The script cannot check them, which is why recording one prompts you. Editing the record files by hand prompts too. A project with no runnable commands can record verify by hand with a note, which also prompts.
+Review and security are statements by Claude that the review was clean. The script cannot check them, which is why recording one prompts you. Editing any file inside a git directory prompts too, because the records are kept there. A project with no runnable commands can record verify by hand with a note, which also prompts.
 
 **When Claude finishes**, the hook checks whether Claude edited code in this session and verify is not current. If so, it sends Claude back once to run the checks. If Claude then finishes anyway, it is allowed to. Editing only Markdown or `.ultron/` files does not trigger this by itself, but if code was edited earlier in the session, a later Markdown edit makes verify stale and does.
 
 **When Claude pushes or opens a pull request**, the prompt names verify and review if they are not current. It does not prevent the push, and it does not mention the security gate.
 
-**Before your commands run for the first time**, you must approve them (`gate.sh trust`). They run with your privileges, and in a cloned repo someone else wrote them. The approval is kept per clone or worktree and is needed again if the commands change.
+**Before your commands run for the first time**, you must approve them (`gate.sh trust`). They run with your privileges, and in a cloned repo someone else wrote them. The approval is kept per clone or worktree and is needed again if the commands change. The same approval covers the [fast checks](#fast-checks), if you use them.
 
 To see the state, ask Claude to "show the ultron gate status". The script is part of the plugin, not on your `PATH`; [Troubleshooting](troubleshooting.md#run-gatesh-yourself) shows how to run it directly.
 
@@ -143,6 +145,20 @@ After an edit, formats the file if the tool is on your `PATH`:
 If the tool is missing, nothing happens. If it fails, Claude sees the error, which usually means a syntax error in the file.
 
 It formats the whole file and does not check whether your project uses that tool. It also does not look in `node_modules/.bin`, so a copy of prettier installed only in the project is not used.
+
+Formatters run without asking you. Prettier loads the repo's own config, which can contain code, so think twice before editing files in a repo you do not trust with a global prettier installed.
+
+## Fast checks
+
+Script: [`gate.sh`](../scripts/gate.sh), called by `post-edit.sh` once the formatter is done
+
+Off until you fill in `lint-fast` or `typecheck` in [`.ultron/project.md`](configuration.md#fast-checks). After each edit, the commands run from the repo root. If one fails, Claude sees the start of its output (at most 40 lines or 3,000 bytes) and can fix the problem straight away. The edit itself is not undone. If both pass, nothing is added.
+
+**They need your approval first**, through the same `gate.sh trust` prompt as the [verify commands](#gates-verify-review-and-security), because they run by themselves with your privileges. Until then nothing runs, and Claude is told once per session to show you the commands. Changing any approved command, including `build`, `lint` or `test`, stops the fast checks until you approve again. Read the list in the prompt, not the file: when a field appears twice, the first one counts, even inside a comment. The approval covers the command text only: with `npm run lint:fast`, a later change to that script in `package.json` is not noticed.
+
+A command that takes longer than 30 seconds is stopped and reported as not finished. Anything it left running in the background is stopped too, unless it moved itself to its own process group.
+
+They are skipped for Markdown, `.rst` and `.ultron/` files, and files ignored by git. For a file in another repo or worktree, that one's config and approval apply. If the formatter fails, its error is reported and the checks do not run. They do not replace verify: a passing fast check records nothing.
 
 ## Session start
 
@@ -199,7 +215,7 @@ In particular:
 - **SQL from a file or heredoc is not read**, such as `psql < drop.sql`.
 - **Only `main` and `master` are protected.** If your default branch has another name, a push to it prompts like any other.
 - **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
-- **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter and gate check do not run for it.
+- **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter, fast checks and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
+- **A work tree with no `.git` entry is not supported**, such as one set only through `core.worktree` (unless `GIT_DIR` is set). The gates do nothing there, and `gate.sh` says it is not in a git repository.
 - **Without `jq` every hook is off.** You see one warning when a session starts, resumes or is cleared, and Claude is told too (after a compaction, only Claude is reminded). Nothing is repeated on later tool calls.
-- **In a linked git worktree, gate records are less protected.** The prompt for changing them by hand looks for `.git/ultron`, but a worktree keeps them in `.git/worktrees/<name>/ultron`.

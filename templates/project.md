@@ -10,6 +10,11 @@
 - audit (deps):
 - run locally:
 
+## Fast checks
+<!-- optional, run after every edit once you approve them: a few seconds at most, and no changes to files. "$ULTRON_FILE" (keep the quotes) is the edited file. -->
+- lint-fast:
+- typecheck:
+
 ## Environments
 <!-- each: deploy command / URL / health check. production always needs explicit approval. -->
 - staging:

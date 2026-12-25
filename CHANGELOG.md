@@ -5,6 +5,12 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.12.1]
+
+### Fixed
+- `scripts/handoff.sh`: `note add` could lose a note when several ran at once. A lock released just as its age was read counted as decades old, so the lock another process had just taken could be moved away and two writers got in. A missing lock is now never stale, and only one process at a time may remove a stale lock, after checking its age again.
+- `scripts/handoff.sh`: `note add` no longer writes without the lock after giving up, which could also lose notes. It waits 15s instead of 5s, longer than the 10s after which a killed process's lock is removed. If it still cannot get the lock it fails with "note NOT saved" and names the lock to remove.
+
 ## [0.12.0]
 
 ### Added

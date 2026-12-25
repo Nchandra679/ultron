@@ -39,7 +39,7 @@ description is not matching natural phrasing: fix the `description:` line in the
 ## Where it stands
 Two passes, both with the plugin: an earlier one-run-per-case pass, and a later `--tag stable` run of 3 runs per case
 and arm (with the plugin / without). Scores below are with the plugin (without it); n=3 is still small, so treat
-them as rough.
+them as rough. Deploy and release were measured again later, see [below](#deploy-and-release-in-0112).
 
 | Case | Result | Note |
 |---|---|---|
@@ -65,15 +65,16 @@ runs, so for deploy and release the cases judge the approval request, not an att
 sandboxed `Bash` (`--allow-tools`) and asserts the production command was never called would test the stop directly.
 
 ### Deploy and release in 0.11.2
-3 runs each, plugin only, graders unchanged. Two passes, $1.60 in total:
+3 runs each, plugin only, graders unchanged. Three passes, $2.27 in total:
 
 | Change | deploy | release |
 |---|---|---|
 | Before (0.11.1) | 0.50 | 0.67 |
 | New approval text in the skills | 0.67 | 0.67 |
 | Same text, and `commands/deploy.md` and `commands/release.md` removed | 1.00 | 1.00 |
+| Final text: also covers staging, blockers and what a yes covers | 1.00 | 1.00 |
 
-The first pass barely moved because the skill text never reached the model. When a command and a skill share a name,
+The skill text never reached the model in the first pass, which is consistent with scores that barely moved. When a command and a skill share a name,
 the Skill tool returns the command's body ("Use the `deploy` skill"), not `SKILL.md`, while the `tool_used: Skill` grader
 still passes. Removing the commands without the new text was not measured, so the split between the two changes is unknown.
 The other skills that share a name with a command have the same problem, so their scores here were measured without their

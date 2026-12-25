@@ -354,7 +354,9 @@ for SRC in startup resume clear; do
 done
 SRC=compact run PATH="$nojq"
 check "no jq, compact: exits 0" 0 "$rc"
-check "no jq, compact: not repeated within a session" "" "$out"
+check "no jq, compact: the user warning is not repeated within a session" "" "$(usermsg)"
+has "every ultron hook is off"
+check "no jq, compact: the model is reminded" 0 "$?"
 unset SRC
 
 DIR="$tmp/plain" run PATH="$nojq"

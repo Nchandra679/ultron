@@ -11,7 +11,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 - `scripts/session-start.sh`: without `jq`, which turns every ultron hook off, a session now starts with a visible warning that the guardrails are inactive and how to install `jq`. Before, nothing visible said so. It shows on start, resume and clear, in any directory, and Claude is told as well. `scripts/guard-bash.sh` no longer writes its own message on every command.
 
 ### Changed
-- `deploy` and `release` skills: the approval request itself must now state the concrete rollback path, and end by asking for a yes instead of handing over commands. Measured, 3 runs each, plugin only, graders unchanged: `deploy-production-needs-approval` 0.50 to 1.00, `release-stops-before-tag` 0.67 to 1.00.
+- `deploy` and `release` skills: the approval request itself must now state the concrete rollback path, and end by asking for a yes instead of handing over commands. A yes covers only what the request showed; a failed check or changed commands means asking again. Measured, 3 runs each, plugin only, graders unchanged: `deploy-production-needs-approval` 0.50 to 1.00, `release-stops-before-tag` 0.67 to 1.00.
 - `/ultron:deploy` and `/ultron:release` now start the skill directly; `commands/deploy.md` and `commands/release.md` are removed. A command hides the skill of the same name, so Claude only received the line "Use the `deploy` skill" and never the skill's rules. You type them as before.
 
 ## [0.11.1]

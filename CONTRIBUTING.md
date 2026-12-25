@@ -6,7 +6,7 @@ Bug reports and pull requests are welcome. For a guard problem, include the exac
 
 | Path | Contents |
 |---|---|
-| `commands/` | What users type. Mostly one line that starts a skill. |
+| `commands/` | What users type. Mostly one line that starts a skill. `deploy` and `release` have no file here: a command hides the skill of the same name. |
 | `skills/<name>/SKILL.md` | Instructions for one type of work |
 | `agents/` | Subagents, each with its own tools and model |
 | `hooks/hooks.json` | Which script runs on which event |

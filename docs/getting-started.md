@@ -4,13 +4,13 @@ This guide takes you from install to your first pull request with ultron. It ass
 
 ## 1. Install
 
-Check that `jq` is available. The hooks need it, and turn themselves off without it.
+Check that `jq` is available. The hooks need it. Without it they turn themselves off, and you see a warning that the guardrails are inactive each time a session starts.
 
 ```bash
 jq --version
 ```
 
-If that fails, install it with your package manager (`brew install jq`, `apt install jq`).
+If that fails, install it with your package manager (`brew install jq`, `apt install jq`), then start a new session.
 
 In Claude Code, add the marketplace and install the plugin:
 

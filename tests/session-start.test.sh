@@ -330,6 +330,63 @@ fast=0
 [ "$elapsed" -le 5 ] || fast=1
 check "status: hook runs in under 5s (took ${elapsed}s)" 0 "$fast"
 
+# --- without jq: one visible warning, in valid JSON ---
+# A PATH holding only the tools the hooks use, so jq is missing wherever the machine keeps it.
+nojq="$tmp/nojq"
+mkdir -p "$nojq" "$tmp/plain"
+for t in bash env git cat grep awk sed tr wc head tail cut sort uniq dirname basename mktemp date rm mkdir mv; do
+  p=$(command -v "$t") && ln -s "$p" "$nojq/$t"
+done
+PATH="$nojq" "$BASH" -c 'command -v jq' >/dev/null 2>&1
+check "no jq: the test PATH really lacks jq" 1 "$?"
+usermsg() { printf '%s' "$out" | jq -r '.systemMessage // ""' 2>/dev/null; }
+
+rm -rf "$repo/.ultron"
+for SRC in startup resume clear; do
+  run PATH="$nojq"
+  check "no jq, $SRC: exits 0" 0 "$rc"
+  printf '%s' "$out" | jq -es 'length == 1 and .[0].hookSpecificOutput.hookEventName == "SessionStart"' >/dev/null 2>&1
+  check "no jq, $SRC: exactly one valid JSON object" 0 "$?"
+  usermsg | grep -q 'INACTIVE.*Install jq.*https://jqlang.org/download/'
+  check "no jq, $SRC: the user is told the guardrails are inactive and how to install jq" 0 "$?"
+  has "every ultron hook is off"
+  check "no jq, $SRC: the model is told too" 0 "$?"
+done
+SRC=compact run PATH="$nojq"
+check "no jq, compact: exits 0" 0 "$rc"
+check "no jq, compact: not repeated within a session" "" "$out"
+unset SRC
+
+DIR="$tmp/plain" run PATH="$nojq"
+usermsg | grep -q INACTIVE
+check "no jq: warns outside a git repo" 0 "$?"
+mkdir -p "$tmp/we\"ird \\dir"
+DIR="$tmp/we\"ird \\dir" run PATH="$nojq"
+usermsg | grep -q INACTIVE
+check "no jq: a cwd with quotes and backslashes cannot break the JSON" 0 "$?"
+for stdin in '' 'not json'; do
+  out=$(printf '%s' "$stdin" | env PATH="$nojq" "$hook" 2>/dev/null)
+  usermsg | grep -q INACTIVE
+  check "no jq: warns on stdin '$stdin'" 0 "$?"
+done
+run PATH="$nojq" HARNESS_HOOK_PROFILE=off
+check "no jq: HARNESS_HOOK_PROFILE=off silences the warning" "" "$out"
+run HARNESS_HOOK_PROFILE=standard
+check "with jq: no warning" "" "$(usermsg)"
+
+# The other hooks stay quiet, so the warning is not repeated on every tool call.
+n=0
+while IFS= read -r c; do
+  case "$c" in *session-start.sh*) continue ;; esac
+  n=$((n + 1))
+  rc=0
+  out=$(jq -nc --arg d "$repo" '{cwd:$d,session_id:"s",prompt:"push to main",tool_input:{command:"git push -f",file_path:"a.js"}}' \
+    | env PATH="$nojq" CLAUDE_PLUGIN_ROOT="$ROOT" "$BASH" -c "$c" 2>&1) || rc=$?
+  check "no jq: '${c##*/}' exits 0" 0 "$rc"
+  check "no jq: '${c##*/}' prints nothing" "" "$out"
+done < <(jq -r '.hooks[][].hooks[].command' "$ROOT/hooks/hooks.json")
+check "no jq: other hooks were found in hooks.json" 1 "$((n > 0))"
+
 # --- garbage stdin never fails the session ---
 rc=0
 printf 'not json' | "$hook" >/dev/null 2>&1 || rc=$?

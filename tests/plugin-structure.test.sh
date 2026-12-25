@@ -42,9 +42,19 @@ done
 for a in planner tester; do ok "agents/$a.md uses sonnet" test "$(fm "agents/$a.md" model)" = "sonnet"; done
 for a in reviewer security-reviewer architect debugger; do ok "agents/$a.md inherits the session model" test "$(fm "agents/$a.md" model)" = "inherit"; done
 
-# every /ultron:<cmd> in the README table has a command file
+# every /ultron:<cmd> in the README table resolves to a command file or a skill
 for c in $(grep -o '/ultron:[a-z]*' README.md | sort -u | sed 's|/ultron:||'); do
-  ok "README mentions /ultron:$c -> commands/$c.md exists" test -f "commands/$c.md"
+  ok "README mentions /ultron:$c -> a command or skill exists" test -f "commands/$c.md" -o -f "skills/$c/SKILL.md"
+done
+
+# A command hides the skill of the same name: the model gets the command's one line, never SKILL.md.
+# These two carry approval rules that must reach the model, so they are skills only.
+for s in deploy release; do
+  ok "skills/$s exists" test -f "skills/$s/SKILL.md"
+  ok "no commands/$s.md hiding skills/$s" test ! -e "commands/$s.md"
+  grep -q "/ultron:$s" README.md
+  check "/ultron:$s is documented in README" 0 "$?"
+  ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"
 done
 
 # every command file is documented in the README

@@ -44,7 +44,7 @@ It does not commit. That is left to `/ultron:pr`.
 
 ## Skills without a command of the same name
 
-Most skills share a name with their command. These four do not, but you can call them the same way:
+Most skills share a name with their command. `/ultron:deploy` and `/ultron:release` in the table above are skills with no separate command file. These four have no command either, and you can call them the same way:
 
 | Skill | Used by | What it does |
 |---|---|---|

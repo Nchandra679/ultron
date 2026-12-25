@@ -5,7 +5,7 @@ ultron is a [Claude Code](https://code.claude.com/docs/en/overview) plugin that 
 It adds three things:
 
 - **Commands for each phase of the work**, from requirements (`/ultron:discover`) through planning, review and pull request to release and incidents.
-- **Guardrails that run as hooks.** They block common destructive shell commands and pushes to `main`, ask you before other pushes and publishes, stop likely secrets from being written, and remind Claude to run your checks before it finishes.
+- **Guardrails that run as hooks.** They block common destructive shell commands and pushes to `main`, ask you before other pushes and publishes, stop likely secrets from being written, and remind Claude to run your checks before it finishes. They can also run a fast lint or type check after every edit.
 - **Project memory in your repo.** A small `.ultron/` folder holds your build and test commands, requirements, decisions and lessons. Commands and recent lessons are loaded into each new session.
 
 The guardrails are a safety net, not a security boundary. [What they do not catch](docs/hooks.md#limits) is worth reading before you rely on them.

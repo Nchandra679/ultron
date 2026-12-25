@@ -5,6 +5,24 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.12.0]
+
+### Added
+- Fast checks after every edit. Two optional fields in `.ultron/project.md`, `lint-fast` and `typecheck`, run after Claude edits a file, once the formatter is done. A failure goes back to Claude with trimmed output. The commands run only after the user approves them with `gate.sh trust`, and again after any change to them. The edited file is passed as `$ULTRON_FILE`, never as part of the command text. Each command is stopped after 30 seconds (`ULTRON_FAST_CHECKS_TIMEOUT`). Markdown, `.rst`, `.ultron/` and git-ignored files are skipped. `ULTRON_FAST_CHECKS=off` disables them. `/ultron:init` detects and proposes both fields. `tests/fast-checks.test.sh`.
+- `reviewer`, `security-reviewer` and `tester` end their report with a small JSON verdict (`pass` or `fail`, plus blockers). `/ultron:ship` and `/ultron:secure` count a missing, malformed or contradictory verdict as not a pass.
+
+### Changed
+- `/ultron:ship` launches the tester, reviewer and security reviewer together on the same diff instead of one after another. Docs are updated before the reviews. After fixes, the reviewer always runs again, for at most two fix rounds, and the review is recorded only if the code is identical to what the reviewers last saw.
+- The three review agents now include untracked files, and use the scope they are given, so work already committed on the branch is reviewed too.
+- The prompt for `gate.sh trust` lists the exact commands you are approving, and the approval is refused if a command contains control or invisible characters, or if the id given with it no longer matches. New: `gate.sh commands`.
+- `/ultron:secure` has the security reviewer look again after fixes, and records only a pass on unchanged code.
+
+### Fixed
+- `scripts/gate.sh`: the commands compared with the approval are now the ones that run. Before, a `project.md` edited while `run verify` was working could get a new, unapproved command run.
+- `scripts/gate.sh`: a folder in a cloned repo that git takes for a bare repository can no longer supply its own approval record.
+- Changing gate and approval records by hand now prompts in linked worktrees and submodules, and through a symbolic link. Any edit of a file inside a git directory, or named `.git`, prompts.
+- `gate.sh trust` and `run verify` refuse a `project.md` reached through a symbolic link, as the hooks already did.
+
 ## [0.11.1]
 
 ### Fixed

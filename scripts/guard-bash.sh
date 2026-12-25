@@ -45,8 +45,12 @@ GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # gate_sub_ask <subcommand> [arg]: gate.sh subcommands that record an approval or attestation need the user's OK.
 gate_sub_ask() {
+  local list
   case "$1" in
-    trust) ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
+    trust)
+      list=$(cd "$GUARD_CWD" 2>/dev/null && "$GUARD_DIR/gate.sh" commands 2>/dev/null)
+      ask "gate.sh trust (approves running these project.md commands with your privileges: ${list:-the list is not available, so check .ultron/project.md yourself})"
+      ;;
     pass) ask "gate.sh pass (records that verify, review or security passed)" ;;
     plan) case "${2:-}" in approve | skip) ask "gate.sh plan $2 (records a plan approval or waiver)" ;; esac ;;
   esac
@@ -684,7 +688,11 @@ analyze() {
 
 analyze "$cmd" 0
 # gate records live in .git/ultron; hand-editing them would forge a gate or an approval.
-case "$cmd" in *.git/ultron*) ask "touching .git/ultron (gate and approval records)" ;; esac
+# In a linked worktree or submodule they live deeper, such as .git/worktrees/<name>/ultron.
+lc=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]') # macOS file systems usually ignore case
+if [[ $lc =~ \.git/([^[:space:]]*/)?ultron || $lc =~ ultron/(trusted|gates/|plans/) ]]; then
+  ask "touching .git/ultron (gate and approval records)"
+fi
 if [ -n "$ASK_REASON" ]; then
   [ -n "$GATE_DIR" ] && ASK_REASON="$ASK_REASON.$(gate_note)"
   jq -nc --arg r "ultron guard: $ASK_REASON needs your approval (standards: no push, merge, tag, publish or deploy without it)." \

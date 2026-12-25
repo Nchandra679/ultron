@@ -95,6 +95,43 @@ for t in requirements adr postmortem runbook; do
   check "templates/$t.md has related" 0 "$?"
 done
 
+# review agents end with one valid example verdict, stay read-only, and ship knows the rule
+for a in reviewer security-reviewer tester; do
+  f="agents/$a.md"
+  block=$(sed -n '/^```json$/,/^```$/p' "$f" | sed '/^```/d')
+  printf '%s' "$block" | jq -se --arg a "$a" 'length == 1 and (.[0] | .agent == $a and .verdict == "fail" and (.blockers | length > 0 and all(has("location") and has("issue"))))' >/dev/null 2>&1
+  check "$f: has one valid example verdict" 0 "$?"
+  ok "$f: has no edit tools" test "$(fm "$f" tools)" = "Read, Grep, Glob, Bash"
+  grep -q "\`$a\`" commands/ship.md
+  check "ship launches $a" 0 "$?"
+done
+# the rules ship depends on. They are instructions, so the text is all that can be checked.
+while IFS='|' read -r f text; do
+  grep -qF -- "$text" "$f"
+  check "$f says: $text" 0 "$?"
+done <<'RULES'
+commands/ship.md|launch these agents together, in one message
+commands/ship.md|Do not edit any file until all of them have reported
+commands/ship.md|has `"verdict": "pass"` and `"blockers": []`. Anything else is not a pass
+commands/ship.md|A missing or malformed block is never a pass
+commands/ship.md|If the answer is still unclear, treat it as an open BLOCKER
+commands/ship.md|Launch `reviewer` again every time
+commands/ship.md|Allow at most two fix rounds
+commands/ship.md|When every agent's latest verdict is a pass, run `gate.sh fingerprint` again
+commands/ship.md|only if the fingerprint is the same and `gate.sh status` shows verify fresh
+commands/ship.md|A pass verdict is not their approval
+commands/secure.md|has `"verdict": "pass"` and `"blockers": []`
+commands/secure.md|a missing or malformed block is never a pass
+commands/secure.md|After any fix, launch the agent again
+agents/reviewer.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`
+agents/security-reviewer.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`
+agents/tester.md|If you could not finish, or there was nothing to review in the scope, the verdict is `"fail"`
+RULES
+for k in lint-fast typecheck; do
+  grep -q "^- $k:$" templates/project.md
+  check "templates/project.md has an empty $k field" 0 "$?"
+done
+
 # versioning
 v=$(jq -r .version .claude-plugin/plugin.json)
 grep -q "^## \[$v\]" CHANGELOG.md

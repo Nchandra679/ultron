@@ -14,7 +14,10 @@
 #   gate.sh status                      table of gates: fresh / stale / missing
 #   gate.sh run verify                  run build, lint, test from .ultron/project.md; record on success
 #                                       (refused until the user has approved those commands: gate.sh trust)
-#   gate.sh trust                       record that the user approved the current build/lint/test commands
+#   gate.sh trust [id]                  record that the user approved the current build/lint/test commands,
+#                                       and lint-fast/typecheck if set (those run after every edit). With
+#                                       the id printed next to the commands, refused if they changed since
+#   gate.sh commands                    list the commands an approval would cover
 #   gate.sh pass verify --manual "why"  record verify when the commands could not be run by the script
 #   gate.sh pass review|security        record that the reviewer / security review found no open BLOCKER
 #   gate.sh missing                     names of required gates (verify, review) that are not fresh
@@ -25,25 +28,35 @@
 #   hook-edit  PostToolUse Edit|Write       marks that this session changed code
 #   hook-stop  Stop                         blocks finishing while edited code is not verified
 #   hook-plan  PreToolUse Edit|Write|MultiEdit  asks when `require-plan: on` and no plan is approved
-#   hook-state PreToolUse Edit|Write|MultiEdit  asks before a write into .git/ultron (gate records)
+#   hook-state PreToolUse Edit|Write|MultiEdit  asks before a write into a git directory (gate records)
+#   hook-check called by post-edit.sh after formatting: runs the approved lint-fast and typecheck
+#              commands and exits 2 with their output on failure. ULTRON_FAST_CHECKS=off disables it.
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 REQUIRED="verify review"
+NO_CONFIG="no usable .ultron/project.md in a git repository here (missing, or a symbolic link); run /ultron:init first"
+FAST="lint-fast typecheck" # project.md fields run after every edit
 
 die() {
   echo "gate: $*" >&2
   exit 1
 }
 
-# setup <dir> <any|enabled>: sets ROOT and GD. "enabled" also requires .ultron/project.md.
+# setup <dir> <any|configured|enabled>: sets ROOT, GD and PM (the text of project.md, read once so
+# that the commands checked against the approval are the ones that run). "configured" also requires
+# .ultron/project.md; "enabled" also requires that gates are not switched off.
+# The .git test: a cloned repo can contain a folder that git takes for a bare repository, with its own
+# ultron/trusted file, and so approve its own commands. Such a folder cannot contain .git.
 setup() {
   ROOT=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
-  if [ "$2" = enabled ]; then
-    [ "${ULTRON_GATES:-on}" = off ] && return 1
+  [ -e "$ROOT/.git" ] || [ -n "${GIT_DIR:-}" ] || return 1
+  if [ "$2" != any ]; then
+    [ "$2" = enabled ] && [ "${ULTRON_GATES:-on}" = off ] && return 1
     [ -f "$ROOT/.ultron/project.md" ] || return 1
     [ -L "$ROOT/.ultron" ] || [ -L "$ROOT/.ultron/project.md" ] && return 1
   fi
   GD=$(git -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null)/ultron
+  PM=$(cat "$ROOT/.ultron/project.md" 2>/dev/null | tr -d '\000')
   return 0
 }
 
@@ -79,7 +92,7 @@ record() { # record <gate> <mode> <note>
 # pvalue <key>: value of "- key: value" in .ultron/project.md, backticks stripped.
 pvalue() {
   local v
-  v=$(grep -E "^[[:space:]]*-[[:space:]]+$1:" "$ROOT/.ultron/project.md" 2>/dev/null | head -1 \
+  v=$(printf '%s\n' "$PM" | grep -E "^[[:space:]]*-[[:space:]]+$1:" 2>/dev/null | head -1 \
     | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]+$//')
   v=${v#\`}
   v=${v%\`}
@@ -120,36 +133,63 @@ sha256_stdin() {
   else shasum -a 256 | cut -d' ' -f1; fi
 }
 
-# cmds_hash: fingerprint of the build/lint/test commands, so a changed project.md needs fresh approval.
+# cmds_hash: fingerprint of the commands, so a changed project.md needs fresh approval. The fast checks
+# count only when set, so approvals recorded before those fields existed stay valid without them. With
+# them the git directory counts too, so a repo cannot ship a ready-made approval for its own commands.
 cmds_hash() {
-  local k
-  local h
-  h=$(for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done | sha256_stdin)
+  local k v h
+  h=$({
+    for k in build lint test; do printf '%s=%s\n' "$k" "$(pvalue "$k")"; done
+    for k in $FAST; do v=$(pvalue "$k"); [ -n "$v" ] && printf '%s=%s\n' "$k" "$v"; done
+    [ -n "$(pvalue lint-fast)$(pvalue typecheck)" ] && printf 'dir=%s\n' "$GD"
+  } | sha256_stdin)
   [ ${#h} -eq 64 ] || return 1 # no usable sha256 tool: fail closed rather than compare empty strings
   printf '%s\n' "$h"
 }
 
+# hidden_chars: succeeds when stdin has characters that can make a command look like another one:
+# control characters, unusual spaces, and zero-width, filler, line-separator, bidi or tag marks.
+hidden_chars() {
+  LC_ALL=C tr '\001-\010\013-\037\177' '\001' | LC_ALL=C grep -Eq $'\001|\342\200[\213-\217\250-\256]|\342\201[\240-\257]|\357\273\277|\302[\200-\240\255]|\330\234|\341\240\216|\343\205\244|\363\240[\200-\207]'
+}
+
+# list_cmds: the commands an approval covers, one per line.
+list_cmds() {
+  local k v
+  for k in build lint test; do v=$(pvalue "$k"); [ -n "$v" ] && echo "  $k: $v"; done
+  for k in $FAST; do v=$(pvalue "$k"); [ -n "$v" ] && echo "  $k (after every edit): $v"; done
+  return 0
+}
+
 cmd_trust() {
-  setup "$PWD" any || die "not in a git repository"
-  [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
+  setup "$PWD" configured || die "$NO_CONFIG"
   mkdir -p "$GD" || die "cannot write $GD"
   local h
   h=$(cmds_hash) || die "need sha256sum or shasum to record approval"
+  [ -n "${1:-}" ] && [ "$1" != "$h" ] && die "the commands are not the ones with that id (changed, or another folder). Show the user the current ones: $SELF commands"
+  list_cmds | hidden_chars && die "a command in .ultron/project.md contains control or invisible characters; remove them first"
   printf '%s\n' "$h" >"$GD/trusted"
-  echo "trusted the current build/lint/test commands for this repo."
+  echo "trusted the current commands for this repo:"
+  list_cmds
+}
+
+cmd_commands() {
+  setup "$PWD" configured || die "$NO_CONFIG"
+  echo "$ROOT:"
+  list_cmds | LC_ALL=C tr -d '\001-\010\013-\037\177'
+  echo "id: $(cmds_hash)"
 }
 
 cmd_run() {
   [ "$1" = verify ] || die "only 'verify' can be run; use '$SELF pass <review|security>' for the others"
-  setup "$PWD" any || die "not in a git repository"
-  [ -f "$ROOT/.ultron/project.md" ] || die "no .ultron/project.md; run /ultron:init first"
+  setup "$PWD" configured || die "$NO_CONFIG"
   local k c out rc ran=0
   local want
   want=$(cmds_hash) || die "need sha256sum or shasum to check approval"
   if [ "$(cat "$GD/trusted" 2>/dev/null)" != "$want" ]; then
     echo "gate: .ultron/project.md commands have not been approved on this machine (or changed since). They run with your privileges:" >&2
-    for k in build lint test; do [ -n "$(pvalue "$k")" ] && echo "  $k: $(pvalue "$k")" >&2; done
-    echo "Show them to the user; once they agree run: $SELF trust" >&2
+    list_cmds >&2
+    echo "Show them to the user; once they agree run: $SELF trust $want" >&2
     exit 1
   fi
   for k in build lint test; do
@@ -271,13 +311,148 @@ hook_plan() {
   exit 0
 }
 
+# in_gitdir <absolute path>: is the file inside a git directory, once symlinks are followed? A repo can
+# contain a link to its own .git/ultron, so the name alone does not tell.
+in_gitdir() {
+  local p=$1 l n=0
+  while [ -L "$p" ] && [ $n -lt 20 ]; do
+    l=$(readlink "$p")
+    case "$l" in /*) p=$l ;; *) p=${p%/*}/$l ;; esac
+    n=$((n + 1))
+  done
+  p=${p%/*}
+  while [ -n "$p" ] && [ ! -d "$p" ]; do
+    if [ -L "$p" ]; then
+      [ "${2:-0}" -lt 20 ] || return 0
+      in_gitdir "$p" $((${2:-0} + 1))
+      return
+    fi
+    p=${p%/*}
+  done
+  p=$(cd -P -- "${p:-/}" 2>/dev/null && pwd -P) || return 0
+  while [ -n "$p" ]; do
+    [ -f "$p/HEAD" ] && { [ -d "$p/objects" ] || [ -f "$p/commondir" ]; } && return 0
+    p=${p%/*}
+  done
+  return 1
+}
+
 hook_state() {
   hook_guard
-  local f
-  f=$(jq -r '.tool_input.file_path // ""' 2>/dev/null)
-  case "$f" in
-    */.git/ultron/*) ask_json "ultron: this edit writes a gate or approval record (.git/ultron). Those are written by gate.sh; approve only if you intend to change them by hand." ;;
-  esac
+  local input f r
+  input=$(cat)
+  f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
+  [ -z "$f" ] && exit 0
+  case "$f" in /*) ;; *) f="$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)/$f" ;; esac
+  # The name counts too: a fake git directory can be filled in before it looks like one, and a .git
+  # file can point to it.
+  case "$(printf '%s' "$f/" | tr '[:upper:]' '[:lower:]')" in */.git/* | */ultron/trusted/) r=1 ;; *) r=0 ;; esac
+  { [ $r -eq 1 ] || in_gitdir "$f"; } && ask_json "ultron: this edit writes inside a git directory, which holds ultron's gate and approval records (.git/ultron) and git's own config and hooks. Approve only if you intend to change them by hand."
+  exit 0
+}
+
+# run_limited <seconds> <output file> <command>: run a command from ROOT, return its exit code. At
+# the time limit, kill it and set TIMED_OUT=1. Its children are killed either way. There is no timeout(1) on macOS, so job control
+# gives the command its own process group. Output goes to a file: a leftover child cannot hold a pipe.
+run_limited() {
+  local pid end rc
+  TIMED_OUT=0
+  CHECK_OUT=$2
+  set -m
+  (cd "$ROOT" && exec bash -c "$3") >"$2" 2>&1 </dev/null &
+  pid=$!
+  set +m
+  CHECK_PID=$pid
+  trap 'kill -KILL -- "-$CHECK_PID" 2>/dev/null; rm -f "$CHECK_OUT"; exit 143' TERM INT HUP
+  end=$((SECONDS + $1 + 1)) # SECONDS is whole seconds: never stop early
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$end" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null
+      sleep 0.5
+      kill -KILL -- "-$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null
+      trap - TERM INT HUP
+      TIMED_OUT=1
+      return 1
+    fi
+    sleep 0.1
+  done
+  wait "$pid" 2>/dev/null
+  rc=$?
+  kill -KILL -- "-$pid" 2>/dev/null
+  trap - TERM INT HUP
+  return $rc
+}
+
+# trim_output <file>: the first 40 lines, at most 3000 bytes, without control characters.
+trim_output() {
+  local n
+  head -c 65536 "$1" | LC_ALL=C sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | LC_ALL=C tr -d '\000-\010\013-\037\177' | head -40 | head -c 3000
+  echo
+  n=$(wc -l <"$1" | tr -d ' ')
+  if [ "$n" -gt 40 ] || [ "$(wc -c <"$1")" -gt 3000 ]; then echo "(output trimmed; $n lines in total)"; fi
+}
+
+hook_check() {
+  hook_guard
+  [ "${ULTRON_FAST_CHECKS:-on}" = off ] && exit 0
+  local input f d top rel k c h sid limit out rc failed=0
+  input=$(cat)
+  # The repo is the one the file is in, which can be another worktree than the session's folder.
+  # That repo's own approval applies. Find it by looking for .git, and start git only from there: a
+  # cloned repo can contain a folder that git takes for a bare repository, whose config runs commands.
+  f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
+  case "$f" in /*) ;; *) exit 0 ;; esac
+  d=$(cd -- "${f%/*}/" 2>/dev/null && pwd -P) || exit 0
+  [ -f "$d/${f##*/}" ] || exit 0
+  top=$d
+  while [ ! -e "$top/.git" ]; do
+    [ -n "$top" ] || exit 0
+    top=${top%/*}
+  done
+  setup "${top:-/}" configured || exit 0
+  [ "$ROOT" -ef "${top:-/}" ] || exit 0
+  [ -z "$(pvalue lint-fast)$(pvalue typecheck)" ] && exit 0
+  rel=${d#"$top"}/${f##*/}
+  rel=${rel#/}
+  case "/$rel" in */.ultron/* | */.git/* | *.md | *.markdown | *.rst) exit 0 ;; esac
+  git -C "$ROOT" -c core.fsmonitor=false check-ignore -q -- "./$rel" 2>/dev/null && exit 0
+  f="$ROOT/$rel"
+
+  # Not approved, or no way to tell: run nothing, and say so once per session and set of commands.
+  h=$(cmds_hash) || h=unknown
+  if [ "$h" = unknown ] || [ "$(cat "$GD/trusted" 2>/dev/null)" != "$h" ]; then
+    sid=$(safe_key "$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)")
+    [ "$(cat "$GD/fast-notice/$sid" 2>/dev/null)" = "$h" ] && exit 0
+    mkdir -p "$GD/fast-notice" 2>/dev/null && printf '%s\n' "$h" 2>/dev/null >"$GD/fast-notice/$sid" || exit 0
+    find "$GD/fast-notice" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+    jq -nc --arg r "ultron: the lint-fast/typecheck commands in .ultron/project.md were NOT run, because the user has not approved the current commands on this machine. Show the user these commands from $ROOT exactly, say that the ones marked 'after every edit' run by themselves with their privileges, and only if they agree run, in that folder: '$SELF' trust $h
+$(list_cmds)" \
+      '{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$r}}'
+    exit 0
+  fi
+
+  limit=${ULTRON_FAST_CHECKS_TIMEOUT:-30}
+  [[ $limit =~ ^[1-9][0-9]{0,2}$ ]] && [ "$limit" -le 250 ] || limit=30
+  out=$(mktemp "${TMPDIR:-/tmp}/ultron-check.XXXXXX") || exit 0
+  # The path reaches the command only as an environment variable, never as part of the command text.
+  export ULTRON_FILE="$f" NO_COLOR=1
+  for k in $FAST; do
+    c=$(pvalue "$k")
+    [ -z "$c" ] && continue
+    run_limited "$limit" "$out" "$c" 2>/dev/null # the shell's own "Killed" messages
+    rc=$?
+    [ $rc -eq 0 ] && continue
+    failed=1
+    if [ $TIMED_OUT -eq 1 ]; then
+      echo "ultron: $k did not finish within ${limit}s and was stopped, so it is not a pass ($c):" >&2
+    else
+      echo "ultron: $k failed after this edit (exit $rc): $c" >&2
+    fi
+    trim_output "$out" >&2
+  done
+  rm -f "$out"
+  [ $failed -eq 1 ] && exit 2
   exit 0
 }
 
@@ -287,11 +462,13 @@ case "${1:-}" in
   run) shift; cmd_run "${1:-}" ;;
   pass) shift; cmd_pass "${1:-}" "${@:2}" ;;
   missing) cmd_missing ;;
-  trust) cmd_trust ;;
+  trust) cmd_trust "${2:-}" ;;
+  commands) cmd_commands ;;
   plan) shift; cmd_plan "$@" ;;
   hook-edit) hook_edit ;;
   hook-stop) hook_stop ;;
   hook-plan) hook_plan ;;
   hook-state) hook_state ;;
+  hook-check) hook_check ;;
   *) sed -n '2,/^$/p' "$SELF" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

@@ -11,11 +11,12 @@ ultron works without configuration, but several features only start once a repo 
 
 Created by `/ultron:init` from [this template](../templates/project.md). You can edit it by hand. Claude sees it at the start of every session, so keep it short and never put secrets in it.
 
-Three fields are run by the [verify gate](hooks.md#gates-verify-review-and-security), and one is a switch read by a hook:
+These fields are run or read by scripts:
 
 | Field | Used for |
 |---|---|
-| `build`, `lint`, `test` | Run in that order by `gate.sh run verify`, from the repo root, with `bash -c`. Empty fields are skipped. The first failure stops the run. |
+| `build`, `lint`, `test` | The [verify gate](hooks.md#gates-verify-review-and-security). Run in that order by `gate.sh run verify`, from the repo root, with `bash -c`. Empty fields are skipped. The first failure stops the run. |
+| `lint-fast`, `typecheck` | Run after each file edit. See [below](#fast-checks). |
 | `require-plan` | `on` makes code edits prompt until a plan is approved. See [below](#require-plan). |
 
 The rest is information for Claude and is not run by any script:
@@ -36,9 +37,24 @@ For the fields that are run or read by scripts, put the value on one line in thi
 - require-plan: on
 ```
 
-Changing `build`, `lint` or `test` means you will be asked to approve them again before they run.
+Changing `build`, `lint`, `test`, `lint-fast` or `typecheck` means you will be asked to approve them again before they run.
 
-Do not make this file, or the `.ultron` folder, a symbolic link. The hooks then ignore it, although `gate.sh run verify` still reads it.
+Do not make this file, or the `.ultron` folder, a symbolic link. The hooks then ignore it, and `gate.sh` refuses to approve or run its commands.
+
+### Fast checks
+
+```markdown
+- lint-fast: npx eslint "$ULTRON_FILE"
+- typecheck: npx tsc --noEmit
+```
+
+Both are optional, and run after every edit once you [approve them](hooks.md#fast-checks). Pick commands that take a few seconds and do not change files.
+
+`$ULTRON_FILE` is the full path of the edited file. Always keep the double quotes around it, so that names with spaces work. The file can be of any type, so if your tool only handles some, limit it:
+
+```markdown
+- lint-fast: case "$ULTRON_FILE" in *.py) ruff check "$ULTRON_FILE" ;; esac
+```
 
 ### require-plan
 
@@ -56,6 +72,8 @@ All of these are read by the hooks. The switches accept only the exact value `of
 |---|---|---|
 | `HARNESS_HOOK_PROFILE` | `standard` | `off` disables **every** ultron hook, including the shell guard and secret scan |
 | `ULTRON_GATES` | `on` | `off` disables the check when Claude finishes, the gate note in push prompts, and `require-plan` |
+| `ULTRON_FAST_CHECKS` | `on` | `off` disables the fast checks after an edit |
+| `ULTRON_FAST_CHECKS_TIMEOUT` | `30` | Seconds each fast check may take, from 1 to 250 |
 | `ULTRON_TEST_GUARD` | `on` | `off` disables the test guard |
 | `ULTRON_ROUTER` | `on` | `off` disables routing hints |
 | `ULTRON_STATUS` | `on` | `off` hides the status line at session start |

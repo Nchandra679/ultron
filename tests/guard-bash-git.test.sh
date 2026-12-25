@@ -34,4 +34,12 @@ check "relative cd resolves from cwd" 2 "$(exit_code "$tmp" 'cd onmain && git pu
 check "relative -C resolves from cwd" 2 "$(exit_code "$tmp" 'git -C onmain push origin HEAD')"
 check "cd inside bash -c does not leak" 2 "$(exit_code "$main" "bash -c 'cd $feat'; git push")"
 
+# a cd after a shell keyword counts only when its target exists; otherwise the earlier directory stands
+check "main: loop cd to a variable, then push blocked" 2 "$(exit_code "$main" 'for d in a b; do cd "$d"; done; git push')"
+check "main: then cd to a missing dir, push blocked" 2 "$(exit_code "$main" 'if false; then cd nope; fi; git push')"
+check "main: ! cd to a missing dir, push blocked" 2 "$(exit_code "$main" '! cd nope; git push')"
+check "feature cwd, then cd main && push blocked" 2 "$(exit_code "$feat" "if true; then cd $main && git push; fi")"
+check "main cwd, { cd feature && push; } allowed" 0 "$(exit_code "$main" "{ cd $feat && git push; }")"
+check "main cwd, cd to a dir made by the command still only asks" 0 "$(exit_code "$main" 'git worktree add ../wt && cd ../wt && git push')"
+
 finish

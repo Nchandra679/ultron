@@ -337,3 +337,7 @@ allow	echo "if true; then git push -f; fi"
 allow	if true; then echo "git push -f"; fi
 allow	git commit -m "then git push -f"
 allow	grep -rn 'do rm -rf /' .
+block	function f { rm -rf /; }; f
+block	function f { git push -f; }
+allow	function f { echo ok; }; f
+allow	echo function f { rm -rf /

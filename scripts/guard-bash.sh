@@ -288,7 +288,7 @@ check_segment() {
   local sep=$1 pcmd=$2 ptext=$3 depth=$4
   shift 4
   local -a w=("$@")
-  local i=0 n=${#w[@]} word
+  local i=0 n=${#w[@]} word kw=0
   CS_CMD=''
   CS_TEXT="${w[*]}"
 
@@ -297,7 +297,8 @@ check_segment() {
     word=${w[$i]}
     case "$word" in
       [A-Za-z_]*=*) i=$((i + 1)) ;;
-      if | then | elif | else | while | until | do | '{' | '!') i=$((i + 1)) ;;
+      if | then | elif | else | while | until | do | '{' | '!') i=$((i + 1)); kw=1 ;;
+      function) i=$((i + 2)); kw=1 ;; # `function name`, before the body
       sudo | doas | env | command | builtin | nohup | time | exec | nice | ionice | stdbuf | timeout)
         i=$((i + 1))
         while [ $i -lt $n ]; do
@@ -332,7 +333,12 @@ check_segment() {
       case "$target" in
         '') ;;
         -) ;;
-        *) GUARD_CWD=$(resolve_dir "$GUARD_CWD" "$target") ;;
+        *)
+          target=$(resolve_dir "$GUARD_CWD" "$target")
+          # After a keyword, a target that can't be found (`do cd "$d"`) keeps the earlier directory,
+          # so its branch is still checked.
+          if [ $kw -eq 0 ] || [ -d "$target" ]; then GUARD_CWD=$target; fi
+          ;;
       esac
       ;;
     terraform | tofu | terragrunt)

@@ -14,10 +14,7 @@
 #
 # Test hook: ULTRON_GUARD_BRANCH overrides the current-branch lookup (used by tests/).
 [ "${HARNESS_HOOK_PROFILE:-standard}" = "off" ] && exit 0
-if ! command -v jq >/dev/null 2>&1; then
-  echo "ultron guard: jq not found, guard is inactive" >&2
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || exit 0 # session-start.sh warns the user once
 
 input=$(cat)
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)

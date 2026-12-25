@@ -1,6 +1,7 @@
 ---
 name: incident
 description: Use when production is broken or degraded, and afterward for the postmortem. Triage, mitigate, root-cause, follow-ups.
+argument-hint: <symptom or incident>
 ---
 # Incident
 

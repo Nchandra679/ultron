@@ -47,9 +47,32 @@ for c in $(grep -o '/ultron:[a-z-]*' README.md | sort -u | sed 's|/ultron:||'); 
   ok "README mentions /ultron:$c -> a command or skill exists" test -f "commands/$c.md" -o -f "skills/$c/SKILL.md"
 done
 
-# these two are skills only: a command file of the same name would hide the skill
-for s in review-pr migrate; do
+# A command hides the skill of the same name: the model gets the command's one line, never SKILL.md.
+# So no command may share a name with a skill.
+for f in skills/*/SKILL.md; do
+  s=$(basename "$(dirname "$f")")
   ok "no commands/$s.md hiding skills/$s" test ! -e "commands/$s.md"
+done
+# These two carry approval rules.
+for s in deploy release; do
+  ok "skills/$s exists" test -f "skills/$s/SKILL.md"
+  grep -q "/ultron:$s" README.md
+  check "/ultron:$s is documented in README" 0 "$?"
+  ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"
+  # the approval request: from the step that stops and asks up to the next numbered step
+  req=$(awk '/^[0-9]+\./{on=0} /^[0-9]+\..*(stop and ask|STOP and ask)/{on=1} on' "skills/$s/SKILL.md")
+  for want in 'concrete.*(path|rollback)' 'rollback' 'question' '\(yes/no\)' 'A yes covers only what the request showed' 'cannot run commands' 'failed.*not checked' 'blocker'; do
+    printf '%s' "$req" | grep -Eiq "$want"
+    check "skills/$s approval request has: $want" 0 "$?"
+  done
+  if [ "$s" = deploy ]; then
+    printf '%s' "$req" | grep -Eiq 'any environment, staging included'
+    check "skills/deploy asks before staging too" 0 "$?"
+  fi
+done
+
+# these two are skills only and must stay documented
+for s in review-pr migrate; do
   grep -q "/ultron:$s" README.md
   check "/ultron:$s is documented in README" 0 "$?"
   ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"

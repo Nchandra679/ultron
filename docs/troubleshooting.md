@@ -16,7 +16,7 @@
 
 ## The hooks do nothing
 
-1. Check that `jq` is installed, by running `jq --version` in the terminal you start Claude Code from.
+1. Look for `ultron: guardrails are INACTIVE` at the start of the session. It means `jq` was not found. Install it, check it with `jq --version` in the terminal you start Claude Code from, then start a new session.
 2. Check that the plugin is enabled: run `/plugin` and look for ultron. If you just installed it, run `/reload-plugins`.
 3. Check that `HARNESS_HOOK_PROFILE` is not `off` in your shell or [settings files](configuration.md#setting-them).
 4. Check that the repo has `.ultron/project.md`. Gates, routing hints and the handoff need it. Run `/ultron:init` if it is missing.

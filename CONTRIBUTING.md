@@ -6,7 +6,7 @@ Bug reports and pull requests are welcome. For a guard problem, include the exac
 
 | Path | Contents |
 |---|---|
-| `commands/` | What users type. Mostly one line that starts a skill. |
+| `commands/` | Commands that are not skills: `lifecycle`, `secure` and `ship`. Users type skills as commands too. Never add one with the same name as a skill: a command hides the skill. |
 | `skills/<name>/SKILL.md` | Instructions for one type of work |
 | `agents/` | Subagents, each with its own tools and model |
 | `hooks/hooks.json` | Which script runs on which event |
@@ -39,7 +39,7 @@ The full run takes a couple of minutes. Each file also runs by itself, for examp
 What the tests expect of a change:
 
 - **Shell guard:** add a line to `tests/guard-bash.cases` when you fix a bypass or a false positive. The format is `allow`, `ask` or `block`, a tab, then the command. The tests assume the branch is `feature/x`; write `block@main` to test another. Then run `bash tests/guard-bash.test.sh`.
-- **Commands:** every command must appear in `README.md` as `/ultron:<name>`, and every `/ultron:<name>` in `README.md` must be a command or a skill. A command file with the same name as a skill hides the skill, so do not add one.
+- **Commands:** every command must appear in `README.md` as `/ultron:<name>`, and every `/ultron:<name>` in `README.md` must be a command or a skill.
 - **Skills:** the `name:` must match the folder, and the text must have an `Output:` line and a `Done when` line.
 - **Agents:** each must set a `model:`.
 

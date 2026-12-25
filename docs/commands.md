@@ -2,8 +2,8 @@
 
 ultron has three kinds of building blocks:
 
-- **Commands** are what you type, such as `/ultron:plan`.
-- **Skills** hold the instructions for a type of work. Most commands simply start one. Claude can also load a skill by itself when your request matches.
+- **Commands** are what you type, such as `/ultron:plan`. Most of them are skills; only `lifecycle`, `secure` and `ship` are separate command files.
+- **Skills** hold the instructions for a type of work. You can type one as a command, and Claude can also load it by itself when your request matches.
 - **Agents** are separate Claude instances with a narrow job and their own context, such as reviewing a diff they did not write.
 
 These are instructions to a model, so Claude can deviate from them. Only [hooks](hooks.md) are enforced by code.
@@ -27,7 +27,7 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 | `/ultron:pr` | optional title | Verifies, commits and opens a pull request. Never merges. | Before pushing and opening the PR |
 | `/ultron:review-pr` | PR number or URL | Reads someone else's PR with `gh`: intent, diff, discussion and CI. Drafts findings by severity. Does not run its code, touch your checkout or merge. | Before posting anything, and before running the PR's code |
 | `/ultron:release` | optional version | Works out the version bump, updates the version files and changelog, and drafts release notes. | Before tagging, pushing or publishing |
-| `/ultron:deploy` | environment | Runs pre-flight checks, deploys, then runs smoke tests. Rolls back first if they fail. | Before a production deploy |
+| `/ultron:deploy` | environment | Runs pre-flight checks, deploys, then runs smoke tests. Rolls back first if they fail. | Before any deploy, with the commands and rollback path |
 | `/ultron:migrate` | schema or data change | Plans a database change in expand/contract phases, tests it on a non-production copy, then carries it out one phase at a time. | On the plan, then before every production step and every destructive step |
 | `/ultron:incident` | symptom or incident | Assesses impact and mitigates first. Afterwards, writes a postmortem. | Before any production action |
 | `/ultron:maintain` | target | Refactors, upgrades dependencies one at a time, or records technical debt. | Before a large cleanup |
@@ -44,9 +44,9 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 
 It does not commit. That is left to `/ultron:pr`.
 
-## Skills without a command of the same name
+## Skills not listed above
 
-Most skills share a name with their command. These four do not, but you can call them the same way:
+These four skills are not in the table above, and you can call them the same way:
 
 | Skill | Used by | What it does |
 |---|---|---|

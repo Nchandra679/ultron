@@ -1,6 +1,7 @@
 ---
 name: maintain
 description: Use for dependency upgrades or bumps (including "update everything at once"), refactoring, dead-code cleanup, and tech-debt triage. Behavior-preserving changes in small, separately verified steps.
+argument-hint: <target>
 ---
 # Maintain
 

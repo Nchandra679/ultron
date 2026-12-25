@@ -12,7 +12,7 @@ The guardrails are a safety net, not a security boundary. [What they do not catc
 
 ## Quick start
 
-You need Claude Code, `git`, `bash` and [`jq`](https://jqlang.org/download/). Without `jq` the hooks turn themselves off. ultron is tested on Linux and developed on macOS; Windows is untested. To open pull requests from Claude you will usually also want the [GitHub CLI](https://cli.github.com/), signed in.
+You need Claude Code, `git`, `bash` and [`jq`](https://jqlang.org/download/). Without `jq` the hooks turn themselves off, and ultron warns you when a session starts. ultron is tested on Linux and developed on macOS; Windows is untested. To open pull requests from Claude you will usually also want the [GitHub CLI](https://cli.github.com/), signed in.
 
 **1. Install the plugin.** In Claude Code:
 

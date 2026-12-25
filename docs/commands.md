@@ -25,8 +25,10 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 | `/ultron:docs` | | Updates docs that describe what changed in the current diff. | |
 | `/ultron:ship` | | Runs the pre-merge checks [below](#what-ship-does). | |
 | `/ultron:pr` | optional title | Verifies, commits and opens a pull request. Never merges. | Before pushing and opening the PR |
+| `/ultron:review-pr` | PR number or URL | Reads someone else's PR with `gh`: intent, diff, discussion and CI. Drafts findings by severity. Does not run its code, touch your checkout or merge. | Before posting anything, and before running the PR's code |
 | `/ultron:release` | optional version | Works out the version bump, updates the version files and changelog, and drafts release notes. | Before tagging, pushing or publishing |
 | `/ultron:deploy` | environment | Runs pre-flight checks, deploys, then runs smoke tests. Rolls back first if they fail. | Before any deploy, with the commands and rollback path |
+| `/ultron:migrate` | schema or data change | Plans a database change in expand/contract phases, tests it on a non-production copy, then carries it out one phase at a time. | On the plan, then before every production step and every destructive step |
 | `/ultron:incident` | symptom or incident | Assesses impact and mitigates first. Afterwards, writes a postmortem. | Before any production action |
 | `/ultron:maintain` | target | Refactors, upgrades dependencies one at a time, or records technical debt. | Before a large cleanup |
 
@@ -88,7 +90,7 @@ Everything meant to be kept goes in `.ultron/` in your repo, created from [`temp
 | `adr/NNNN-<slug>.md` | `design` | Numbered from `0001`. To change a decision, a new ADR supersedes the old one. |
 | `postmortems/YYYY-MM-DD-<slug>.md` | `incident` | Dated by the day of the incident. |
 | `runbooks/<slug>.md` | `incident` | One for each failure that could recur. |
-| `debt.md` | `maintain` | One table, highest priority first. |
+| `debt.md` | `maintain`, `migrate` | One table, highest priority first. |
 | `memory.md` | `remember` | Lessons, loaded into later sessions. |
 
 Requirements, ADRs, postmortems and runbooks link to each other through the `related:` field at the top of each file. Commit all of these except `memory.md`, which is best kept local.

@@ -186,7 +186,9 @@ When your message clearly matches one of these patterns, a short hint tells Clau
 
 | Your message looks like | Skill |
 |---|---|
+| "review PR 42", "review Sam's PR" | `review-pr` |
 | "push this to main", "open a PR" | `pr` |
+| "rename the email column in our Postgres database" | `migrate` |
 | "bump all dependencies", "refactor the parser" | `maintain` |
 | "the login test is failing" | `debug` |
 | "add rate limiting to the API" | `plan` |

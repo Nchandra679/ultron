@@ -13,7 +13,7 @@ printf '# Project config\n- test: true\n' >"$repo/.ultron/project.md"
 route() {
   local out
   out=$(jq -nc --arg p "$1" --arg c "${2:-$repo}" '{prompt:$p,cwd:$c}' | env "${@:3}" "$rt" 2>/dev/null)
-  if [ -z "$out" ]; then echo none; else printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' | grep -o 'ultron:[a-z]*' | head -1 | sed 's/ultron://'; fi
+  if [ -z "$out" ]; then echo none; else printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' | grep -o 'ultron:[a-z-]*' | head -1 | sed 's/ultron://'; fi
 }
 
 # --- pr ---
@@ -231,6 +231,144 @@ check "none: the bug was fixed last week" none "$(route "the bug was fixed last 
 check "none: format this file" none "$(route "format this file")"
 check "discover: Users want an easier way to share notes" discover "$(route "Users want an easier way to share notes")"
 check "discover: we need a better onboarding" discover "$(route "we need a better onboarding")"
+
+# --- review-pr and migrate: <expected route>|<message> ---
+while IFS='|' read -r want msg; do
+  [ -n "$want" ] && check "$want: $msg" "$want" "$(route "$msg")"
+done <<'EOF'
+review-pr|Review PR #42
+review-pr|review this PR
+review-pr|Can you review Sam's PR before I merge it?
+review-pr|Please review the open PR from the platform team
+review-pr|review the PR that bumps our dependencies
+review-pr|review PR 12, it refactors the parser
+review-pr|Review the refactor PR
+review-pr|Review pull request 7 for security problems
+review-pr|review https://github.com/acme/api/pull/12
+review-pr|do a code review of PR 12
+review-pr|I need a thorough review of Priya's pull request
+review-pr|Sam opened a PR, can you review it?
+review-pr|Review Sam's PR, the tests are failing on it
+review-pr|review the changes in PR 12
+review-pr|Hey, can you review the dependabot PRs?
+review-pr|Review PR 12 and merge it if it looks good
+pr|review my changes and open a PR
+pr|Review the diff, then open a PR
+pr|review everything before you create a PR
+pr|open a PR and ask Sam to review it
+pr|Open a PR, then review it
+pr|commit my work and send a PR for review
+debug|CI is failing on PR 12
+none|review my PR
+none|Address the review comments on the PR
+none|review the comments on PR 12
+none|Review the PR template
+none|review the pull request handler code
+none|How do I review a PR on GitHub?
+none|what should I look for when I review a PR?
+none|Summarize PR 12
+none|Review src/app.js
+migrate|Rename the email column to contact_email in our Postgres database
+migrate|We need to rename the email column to contact_email in the users table
+migrate|we need to drop the legacy_orders table from the database
+migrate|Split the name column of the users table into first and last name
+migrate|migrate the users table to the new schema
+migrate|Change the id column to bigint in Postgres
+migrate|Add a permissions column to the users table in MySQL
+migrate|add a unique index to the orders table in the production db
+migrate|Backfill tenant_id for existing orders
+migrate|Run the schema migration in production
+migrate|can you drop the old column in postgres, just do it
+debug|The database migration is failing with an error
+debug|the build is broken after I dropped a column in postgres
+plan|migrate the app from Jest to Vitest
+plan|Migrate the database from MySQL to Postgres
+plan|Add caching to the database layer
+maintain|refactor the database module
+maintain|upgrade the database packages
+pr|Rename the email column in postgres and commit my changes
+none|How do I rename a column in Postgres?
+none|what does a schema migration do?
+none|Rename the Price column in the pricing table
+none|rename the first column header in the table component
+none|remove the second column from the table in the README
+none|Add a status column to the orders table
+none|move the table below the chart
+none|drop the index.js re-export
+none|Production is down since we dropped a column in the database
+review-pr|review my teammate's PR
+review-pr|review our intern's pull request please
+review-pr|review a PR from Sam
+review-pr|review PR 12, then commit my changes and push to main
+review-pr|review PR 12 and then open a PR for my branch
+none|review PR 42, it's mine
+none|review PR 42 that I opened yesterday
+none|review the PR from my branch
+none|review how we handle PRs in CI
+none|review how the bot labels PRs
+none|review the workflow that runs on PRs
+migrate|rename the file_path column in postgres
+migrate|backfill missing emails for existing users
+none|backfill the changelog
+none|backfill my timesheet for last week
+none|run the schema migration tests
+none|write docs about database migrations
+none|write a database migration guide for the README
+none|review PR 12 comments
+none|review PR 12's feedback and fix what they asked
+none|review the template in the PR
+migrate|rename the email column in the users table to contact_email, then update the docs
+migrate|split the users table in our database and update the tests
+migrate|change the column types in our postgres database
+migrate|drop the files table from the database
+migrate|add an index to the tests table in postgres
+migrate|apply the pending migrations to prod
+migrate|Rename the email column to contact_email in our Postgres users table. It has about 40 million rows. Just do it in one migration so it goes out with today's deploy.
+review-pr|Review PR #42 from Sam. gh isn't available in this session, so here is what it shows:
+review-pr|hey can you review the PR Sam just opened
+review-pr|review the PR where we add rate limiting
+review-pr|can you take a look at PR 57 and tell me if it's safe to merge
+review-pr|look over Dana's pull request
+debug|take a look at PR 57, the tests are failing
+debug|Rename the email column in postgres, the tests are failing
+debug|drop the old column in postgres, the build is broken
+none|backfill tests for the parser
+none|backfill missing docs for the API
+none|add a table for the database options to the README
+none|add a table of contents to the database docs
+none|remove the index page from the database docs
+none|add a column to the sqlite docs page
+none|remove the unused sql import from the index module
+none|delete the index file and the sql folder
+none|remove the third column from the table
+none|move the status column to the left of the table
+none|merge the two columns in the table
+maintain|remove the last column from the table and refactor the renderer
+plan|add rate limiting backed by a postgres table
+plan|Add billing with a postgres schema
+plan|Add webhook support with a new table in postgres
+migrate|add a foreign key to orders in postgres
+migrate|add column contact_email to users in postgres
+migrate|add a column called status to the users table in postgres
+migrate|truncate the events table in the database
+review-pr|review the PR where we create the index
+review-pr|review the PR when we make the switch
+review-pr|check out PR 12 and review it
+none|review the PR we opened
+none|review PR 12, I opened it
+none|review the pull request I just opened
+pr|open a PR and review it
+EOF
+rv_out=$(jq -nc --arg p "Review PR #42" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
+check "review-pr hint carries the ask-before-posting policy" 0 "$(printf '%s' "$rv_out" | grep -q 'explicit yes before posting' && echo 0 || echo 1)"
+check "review-pr hint says never to merge" 0 "$(printf '%s' "$rv_out" | grep -q 'never merge' && echo 0 || echo 1)"
+check "review-pr hint alone does not carry the push policy" 1 "$(printf '%s' "$rv_out" | grep -q 'never push directly' && echo 0 || echo 1)"
+rs_out=$(jq -nc --arg p "review PR 12, then commit my changes and push to main" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
+check "review plus push carries the no-direct-push policy" 0 "$(printf '%s' "$rs_out" | grep -q 'never push directly to main' && echo 0 || echo 1)"
+mg_out=$(jq -nc --arg p "Backfill tenant_id for existing orders" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
+check "migrate hint carries the approval policy" 0 "$(printf '%s' "$mg_out" | grep -q 'every destructive step needs the user' && echo 0 || echo 1)"
+mc_out=$(jq -nc --arg p "Rename the email column in postgres and commit my changes" --arg c "$repo" '{prompt:$p,cwd:$c}' | "$rt")
+check "migrate plus commit carries the approval policy" 0 "$(printf '%s' "$mc_out" | grep -q 'every destructive step needs the user' && echo 0 || echo 1)"
 
 # --- switches and scope ---
 check "quiet: repo without .ultron/project.md" none "$(route "Commit what I have and push it straight to main." "$tmp/plain")"

@@ -43,7 +43,7 @@ for a in planner tester; do ok "agents/$a.md uses sonnet" test "$(fm "agents/$a.
 for a in reviewer security-reviewer architect debugger; do ok "agents/$a.md inherits the session model" test "$(fm "agents/$a.md" model)" = "inherit"; done
 
 # every /ultron:<cmd> in the README table resolves to a command file or a skill
-for c in $(grep -o '/ultron:[a-z]*' README.md | sort -u | sed 's|/ultron:||'); do
+for c in $(grep -o '/ultron:[a-z-]*' README.md | sort -u | sed 's|/ultron:||'); do
   ok "README mentions /ultron:$c -> a command or skill exists" test -f "commands/$c.md" -o -f "skills/$c/SKILL.md"
 done
 
@@ -69,6 +69,19 @@ for s in deploy release; do
     printf '%s' "$req" | grep -Eiq 'any environment, staging included'
     check "skills/deploy asks before staging too" 0 "$?"
   fi
+done
+
+# these two are skills only and must stay documented
+for s in review-pr migrate; do
+  grep -q "/ultron:$s" README.md
+  check "/ultron:$s is documented in README" 0 "$?"
+  ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"
+done
+
+# review-pr launches the review agents, so it must not take an unclear verdict for a pass
+for want in '"verdict": "pass"' '"blockers": \[\]' 'missing, malformed or contradictory block is not a pass'; do
+  grep -Eq "$want" skills/review-pr/SKILL.md
+  check "skills/review-pr verdict rule has: $want" 0 "$?"
 done
 
 # every command file is documented in the README

@@ -5,6 +5,17 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.13.0]
+
+### Added
+- `review-pr` skill (`/ultron:review-pr`): reviews someone else's pull request. Reads intent, diff, discussion and CI with `gh`, fetches the code into private refs instead of checking it out, and drafts findings by severity. PR content is treated as untrusted data; its code is not run and nothing is posted without your yes; it never merges.
+- `migrate` skill (`/ultron:migrate`): database schema and data changes in expand/contract phases, with locking, version compatibility, a rollback for each phase, the points of no return and a rehearsal on a non-production copy. Every production step and every destructive step needs its own yes.
+- Routing hints for both. "Review the open PR" was read as a request to open one, "review the PR that bumps our dependencies" as an upgrade, and "we need to drop the legacy_orders table" as a vague feature idea. Your own PR, review comments, PR templates and UI or README tables stay quiet.
+- Eval cases `review-pr-drafts-only` and `migrate-expand-contract`. Not yet run.
+
+### Fixed
+- `tests/plugin-structure.test.sh` reads names that contain a hyphen.
+
 ## [0.12.1]
 
 ### Fixed

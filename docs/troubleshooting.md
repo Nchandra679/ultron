@@ -62,7 +62,7 @@ ultron runs prettier, ruff and other [formatters](hooks.md#formatter) if they ar
 
 ## Claude did not use the skill I expected
 
-Skills are chosen by the model, so this happens. Run the command directly, such as `/ultron:plan`. [Routing hints](hooks.md#routing-hints) help for five common kinds of request. [`evals/README.md`](../evals/README.md) has test scores for most skills and explains their limits.
+Skills are chosen by the model, so this happens. Run the command directly, such as `/ultron:plan`. [Routing hints](hooks.md#routing-hints) help for seven common kinds of request. [`evals/README.md`](../evals/README.md) has test scores for most skills and explains their limits.
 
 ## Run gate.sh yourself
 

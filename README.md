@@ -57,8 +57,10 @@ You do not have to use every phase. For a small fix, `/ultron:debug` and `/ultro
 | Update docs to match the current changes | `/ultron:docs` |
 | Run every pre-merge check in one go | `/ultron:ship` |
 | Commit and open a pull request (never merges) | `/ultron:pr` |
+| Review someone else's pull request (posts only what you approve) | `/ultron:review-pr` |
 | Prepare a version, changelog and release notes | `/ultron:release` |
 | Deploy with checks and a rollback plan | `/ultron:deploy` |
+| Change a database schema or its data in safe steps | `/ultron:migrate` |
 | Handle an outage or write a postmortem | `/ultron:incident` |
 | Upgrade dependencies, refactor or triage debt | `/ultron:maintain` |
 

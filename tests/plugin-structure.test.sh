@@ -42,9 +42,17 @@ done
 for a in planner tester; do ok "agents/$a.md uses sonnet" test "$(fm "agents/$a.md" model)" = "sonnet"; done
 for a in reviewer security-reviewer architect debugger; do ok "agents/$a.md inherits the session model" test "$(fm "agents/$a.md" model)" = "inherit"; done
 
-# every /ultron:<cmd> in the README table has a command file
-for c in $(grep -o '/ultron:[a-z]*' README.md | sort -u | sed 's|/ultron:||'); do
-  ok "README mentions /ultron:$c -> commands/$c.md exists" test -f "commands/$c.md"
+# every /ultron:<cmd> in the README table resolves to a command file or a skill
+for c in $(grep -o '/ultron:[a-z-]*' README.md | sort -u | sed 's|/ultron:||'); do
+  ok "README mentions /ultron:$c -> a command or skill exists" test -f "commands/$c.md" -o -f "skills/$c/SKILL.md"
+done
+
+# these two are skills only: a command file of the same name would hide the skill
+for s in review-pr migrate; do
+  ok "no commands/$s.md hiding skills/$s" test ! -e "commands/$s.md"
+  grep -q "/ultron:$s" README.md
+  check "/ultron:$s is documented in README" 0 "$?"
+  ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"
 done
 
 # every command file is documented in the README

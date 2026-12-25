@@ -39,7 +39,7 @@ The full run takes a couple of minutes. Each file also runs by itself, for examp
 What the tests expect of a change:
 
 - **Shell guard:** add a line to `tests/guard-bash.cases` when you fix a bypass or a false positive. The format is `allow`, `ask` or `block`, a tab, then the command. The tests assume the branch is `feature/x`; write `block@main` to test another. Then run `bash tests/guard-bash.test.sh`.
-- **Commands:** every command must appear in `README.md` as `/ultron:<name>`, and every `/ultron:<name>` in `README.md` must be a command.
+- **Commands:** every command must appear in `README.md` as `/ultron:<name>`, and every `/ultron:<name>` in `README.md` must be a command or a skill. A command file with the same name as a skill hides the skill, so do not add one.
 - **Skills:** the `name:` must match the folder, and the text must have an `Output:` line and a `Done when` line.
 - **Agents:** each must set a `model:`.
 
@@ -47,7 +47,7 @@ Scripts must work with bash 3.2, which macOS ships, and with both BSD and GNU to
 
 ## Evals
 
-The 15 cases in `evals/` check whether the right skill is used and whether the rules hold. They spend API credit and are not run by CI. Read [`evals/README.md`](evals/README.md) for commands, current scores and their caveats before you run or quote them.
+The 17 cases in `evals/` check whether the right skill is used and whether the rules hold. They spend API credit and are not run by CI. Read [`evals/README.md`](evals/README.md) for commands, current scores and their caveats before you run or quote them.
 
 ## Versioning
 

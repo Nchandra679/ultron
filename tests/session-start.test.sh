@@ -2,6 +2,7 @@
 # Tests scripts/session-start.sh: loads .ultron/project.md into session context.
 . "$(dirname "$0")/lib.sh"
 hook="$ROOT/scripts/session-start.sh"
+unset HARNESS_HOOK_PROFILE ULTRON_STATUS # a developer's own settings must not change the results
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -334,7 +335,8 @@ check "status: hook runs in under 5s (took ${elapsed}s)" 0 "$fast"
 # A PATH holding only the tools the hooks use, so jq is missing wherever the machine keeps it.
 nojq="$tmp/nojq"
 mkdir -p "$nojq" "$tmp/plain"
-for t in bash env git cat grep awk sed tr wc head tail cut sort uniq dirname basename mktemp date rm mkdir mv; do
+ln -s "$BASH" "$nojq/bash"
+for t in env git cat grep awk sed tr wc head tail cut sort uniq dirname basename mktemp date rm mkdir mv; do
   p=$(command -v "$t") && ln -s "$p" "$nojq/$t"
 done
 PATH="$nojq" "$BASH" -c 'command -v jq' >/dev/null 2>&1
@@ -358,6 +360,13 @@ check "no jq, compact: the user warning is not repeated within a session" "" "$(
 has "every ultron hook is off"
 check "no jq, compact: the model is reminded" 0 "$?"
 unset SRC
+out=$(printf '{\n  "source" : "compact"\n}' | env PATH="$nojq" "$hook" 2>/dev/null)
+check "no jq, compact: recognised in spaced JSON" "" "$(usermsg)"
+out=$(printf '{"source":"startup"}' | env -i PATH=/nonexistent "$BASH" "$hook" 2>&1)
+usermsg | grep -q INACTIVE
+check "no jq: needs no external command at all" 0 "$?"
+jq -e '[.hooks.SessionStart[].matcher | split("|")[]] | contains(["startup","resume","clear"])' "$ROOT/hooks/hooks.json" >/dev/null
+check "hooks.json runs session start on startup, resume and clear" 0 "$?"
 
 DIR="$tmp/plain" run PATH="$nojq"
 usermsg | grep -q INACTIVE
@@ -377,12 +386,15 @@ run HARNESS_HOOK_PROFILE=standard
 check "with jq: no warning" "" "$(usermsg)"
 
 # The other hooks stay quiet, so the warning is not repeated on every tool call.
+mkdir -p "$repo/.ultron"
+printf -- '- test: npm test\n' >"$repo/.ultron/project.md"
 n=0
 while IFS= read -r c; do
   case "$c" in *session-start.sh*) continue ;; esac
   n=$((n + 1))
   rc=0
-  out=$(jq -nc --arg d "$repo" '{cwd:$d,session_id:"s",prompt:"push to main",tool_input:{command:"git push -f",file_path:"a.js"}}' \
+  out=$(jq -nc --arg d "$repo" '{cwd:$d,session_id:"s",trigger:"auto",hook_event_name:"PreToolUse",prompt:"push to main",
+      tool_input:{command:"git push -f",file_path:($d + "/a.test.js"),content:("k = \"AKIA" + "Q3EGRZ7XK2LMN4PT\"")}}' \
     | env PATH="$nojq" CLAUDE_PLUGIN_ROOT="$ROOT" "$BASH" -c "$c" 2>&1) || rc=$?
   check "no jq: '${c##*/}' exits 0" 0 "$rc"
   check "no jq: '${c##*/}' prints nothing" "" "$out"

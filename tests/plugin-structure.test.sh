@@ -55,6 +55,12 @@ for s in deploy release; do
   grep -q "/ultron:$s" README.md
   check "/ultron:$s is documented in README" 0 "$?"
   ok "skills/$s keeps an argument hint" test -n "$(fm "skills/$s/SKILL.md" argument-hint)"
+  # the approval request: from the step that stops and asks up to the next numbered step
+  req=$(awk '/^[0-9]+\./{on=0} /^[0-9]+\..*(stop and ask|STOP and ask)/{on=1} on' "skills/$s/SKILL.md")
+  for want in 'concrete.*(path|rollback)' 'rollback' 'question' '\(yes/no\)' 'A yes covers only what the request showed'; do
+    printf '%s' "$req" | grep -Eiq "$want"
+    check "skills/$s approval request has: $want" 0 "$?"
+  done
 done
 
 # every command file is documented in the README

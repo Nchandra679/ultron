@@ -148,7 +148,7 @@ wants_pr_review() {
   local mine="${W}(i|we|i've|we've|i'll|we'll)( just| already| have)? (open|create|make|made|raise|submit|file|wrote|sen[dt])(ed|d)?"
   local pr="(prs?|pull requests?)( ?#?[0-9]+)?"
   match "${W}(it's|its|it is|is|that's) (mine|my own)${E}|${W}(from|of|on) my (own |feature )?branch${E}" && return 1
-  match "${W}$pr,?( that| which)?$mine${E}|$mine (a |an |the |this |that )?(new )?$pr${E}|${W}$pr[.,;:]$mine it${E}|${W}$pr[.,;:] +${mine#"$W"} it${E}" && return 1
+  match "${W}$pr,?( that| which)?$mine${E}|$mine (a |an |the |this |that )?(new )?$pr${E}|${W}${pr}[.,;:]$mine it${E}|${W}${pr}[.,;:] +${mine#"$W"} it${E}" && return 1
   printf '%s' "$p" | sed -E "s/$W(my|our) ([a-z-]+ ){0,2}[a-z-]+'s / sam's /g" | grep -Eq "${W}(my|our) ([a-z-]+ ){0,2}(prs?|pull requests?)${E}" && return 1
   match "${CLAUSE}$REVIEW [^ ]*github[^ ]*/pull/[0-9]+" && return 0
   # "Sam opened a PR, can you review it"

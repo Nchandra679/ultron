@@ -37,6 +37,40 @@ echo "note" >>.ultron/project.md
 check "fingerprint ignores .ultron/" "$fp3" "$(g fingerprint)"
 git checkout -q .ultron/project.md
 
+# .ultron/ itself ignored by git: tracked here (added before the ignore rule), untracked below
+printf '.ultron/\n' >.gitignore
+fpi=$(g fingerprint); check "fingerprint works when a tracked .ultron/ is ignored" 0 "$?"
+echo "note" >>.ultron/project.md
+check "fingerprint ignores edits in a tracked, ignored .ultron/" "$fpi" "$(g fingerprint)"
+git checkout -q .ultron/project.md
+rm .gitignore
+check "fingerprint leaves the real index alone" "" "$(git status --porcelain)"
+
+ign="$tmp/ignored"
+mkdir -p "$ign/.ultron"
+git init -q "$ign"
+printf '.ultron/\n' >"$ign/.gitignore"
+printf 'code\n' >"$ign/a.txt"
+printf '# Project config\n- test: true\n' >"$ign/.ultron/project.md"
+gi_run() { (cd "$ign" && "$gate" "$@"); }
+fpi=$(gi_run fingerprint); check "fingerprint works when .ultron/ is ignored" 0 "$?"
+check "fingerprint of an ignored .ultron/ repo has only the code" ".gitignore a.txt" \
+  "$(git -C "$ign" ls-tree -r --name-only "$fpi" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+echo "note" >>"$ign/.ultron/project.md"
+check "fingerprint ignores edits in an ignored .ultron/" "$fpi" "$(gi_run fingerprint)"
+gi_run trust >/dev/null 2>&1
+gi_run run verify >/dev/null 2>&1; check "run verify works when .ultron/ is ignored" 0 "$?"
+echo x >>"$ign/a.txt"
+check "ignored .ultron/: verify goes stale after an edit" 0 "$(gi_run status 2>/dev/null | grep -q 'verify .*stale' && echo 0 || echo 1)"
+jq -nc --arg c "$ign" --arg f "$ign/a.txt" '{cwd:$c,session_id:"i1",tool_input:{file_path:$f}}' | "$gate" hook-edit >/dev/null
+out=$(jq -nc --arg c "$ign" '{cwd:$c,session_id:"i1",stop_hook_active:false}' | "$gate" hook-stop)
+check "stop: blocks unverified code when .ultron/ is ignored" 0 "$(jqok "$out" '.decision=="block"')"
+# a real git add error (nested repo without a commit) still fails, ignored .ultron/ or not
+git init -q "$ign/nested"
+gi_run fingerprint >/dev/null 2>&1; check "fingerprint fails on a git add error (.ultron/ ignored)" 1 "$([ $? -ne 0 ] && echo 1 || echo 0)"
+rm "$ign/.gitignore"
+gi_run fingerprint >/dev/null 2>&1; check "fingerprint fails on a git add error (.ultron/ not ignored)" 1 "$([ $? -ne 0 ] && echo 1 || echo 0)"
+
 # --- status / run / pass ---
 check "status: verify missing at first" 0 "$(g status 2>/dev/null | grep -q 'verify .*missing' && echo 0 || echo 1)"
 g run verify >/dev/null 2>&1; check "run verify is refused until the commands are trusted" 1 "$?"

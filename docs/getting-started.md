@@ -55,7 +55,7 @@ The result is `.ultron/project.md`, which might contain:
 - test: npm test
 ```
 
-Claude also asks how to treat `.ultron/` in git. The default is to commit everything except `.ultron/memory.md`. **Do not add `.ultron/` itself to `.gitignore`**: a [known problem](troubleshooting.md#could-not-fingerprint-the-working-tree) stops ultron from recording check results if you do.
+Claude also asks how to treat `.ultron/` in git. The default is to commit everything except `.ultron/memory.md`.
 
 From now on the file is loaded at the start of every session in this repo, so keep it short and never put secrets in it. See [Configuration](configuration.md#ultronprojectmd) for every field.
 

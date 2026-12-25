@@ -5,7 +5,6 @@
 - [Too many prompts](#too-many-prompts)
 - [Claude keeps being told to run verify](#claude-keeps-being-told-to-run-verify)
 - [Verify is refused: commands have not been approved](#verify-is-refused-commands-have-not-been-approved)
-- [Could not fingerprint the working tree](#could-not-fingerprint-the-working-tree)
 - [A gate goes stale straight after it passes](#a-gate-goes-stale-straight-after-it-passes)
 - [A secret was reported, but it is not one](#a-secret-was-reported-but-it-is-not-one)
 - [Files are reformatted unexpectedly](#files-are-reformatted-unexpectedly)
@@ -46,20 +45,6 @@ Ask Claude to run `/ultron:verify`. If the repo has no build, lint or test comma
 ## Verify is refused: commands have not been approved
 
 The full message says that `.ultron/project.md` commands have not been approved on this machine, or changed since. Read the listed commands, because they run with your privileges. If they are right, tell Claude so and allow the `gate.sh trust` prompt. Each clone and worktree needs its own approval.
-
-## Could not fingerprint the working tree
-
-This usually means git ignores the whole `.ultron/` folder. It is a known problem: gate commands fail with this message, even after `run verify` reports that your tests passed, and the reminder to verify silently stops.
-
-Ignore only the memory file. In `.gitignore`, replace `.ultron/` with:
-
-```
-.ultron/memory.md
-```
-
-Then run verify again.
-
-To keep all of these files out of git, use `.ultron/*` with the asterisk. Only ignoring the folder itself, as `.ultron/`, causes the problem.
 
 ## A gate goes stale straight after it passes
 

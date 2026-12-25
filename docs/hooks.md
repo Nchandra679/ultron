@@ -194,7 +194,7 @@ In particular:
 
 - **Scripts and indirection get past the shell guard.** It reads the command text and does not expand variables. `npm run deploy`, `make deploy` and `./deploy.sh` run with no prompt, as does an alias, or a script that calls `git push -f`. `git push origin $BRANCH` still prompts, but is not blocked when `$BRANCH` is `main`.
 - **A command written directly after `if`, `then`, `elif`, `else`, `while`, `until`, `do`, `{` or `!` on the same line is not checked.** For example, `if make test; then git push origin main; fi` runs with no block or prompt. Later commands in the block, or ones on their own line, are checked. This is a known problem.
-- **Commands started through another program are not recognised.** `npx vercel --prod`, `python -m twine upload` and `xargs git push` do not prompt.
+- **Some launchers hide the command they start.** `npx vercel --prod`, `python -m twine upload` and `xargs git push` do not prompt. Others, such as `sudo`, `env` and `timeout`, are seen through.
 - **Only some ways of running a download are blocked.** `sh <(curl ...)`, `source <(curl ...)` and `curl ... | python3` run with no block or prompt.
 - **Options before the subcommand can hide it.** `helm -n prod upgrade app` and `npm --prefix app publish` do not prompt.
 - **SQL from a file or heredoc is not read**, such as `psql < drop.sql`.

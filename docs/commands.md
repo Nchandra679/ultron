@@ -2,8 +2,8 @@
 
 ultron has three kinds of building blocks:
 
-- **Commands** are what you type, such as `/ultron:plan`.
-- **Skills** hold the instructions for a type of work. Most commands simply start one. Claude can also load a skill by itself when your request matches.
+- **Commands** are what you type, such as `/ultron:plan`. Most of them are skills; only `lifecycle`, `secure` and `ship` are separate command files.
+- **Skills** hold the instructions for a type of work. You can type one as a command, and Claude can also load it by itself when your request matches.
 - **Agents** are separate Claude instances with a narrow job and their own context, such as reviewing a diff they did not write.
 
 These are instructions to a model, so Claude can deviate from them. Only [hooks](hooks.md) are enforced by code.
@@ -44,7 +44,7 @@ It does not commit. That is left to `/ultron:pr`.
 
 ## Skills not listed above
 
-Only `/ultron:lifecycle`, `/ultron:secure` and `/ultron:ship` are separate command files. The other commands in the table above are skills. These four skills are not in the table, and you can call them the same way:
+These four skills are not in the table above, and you can call them the same way:
 
 | Skill | Used by | What it does |
 |---|---|---|

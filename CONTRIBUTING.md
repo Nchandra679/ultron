@@ -6,7 +6,7 @@ Bug reports and pull requests are welcome. For a guard problem, include the exac
 
 | Path | Contents |
 |---|---|
-| `commands/` | What users type. Mostly one line that starts a skill. Never add one with the same name as a skill: a command hides the skill. |
+| `commands/` | Commands that are not skills: `lifecycle`, `secure` and `ship`. Users type skills as commands too. Never add one with the same name as a skill: a command hides the skill. |
 | `skills/<name>/SKILL.md` | Instructions for one type of work |
 | `agents/` | Subagents, each with its own tools and model |
 | `hooks/hooks.json` | Which script runs on which event |

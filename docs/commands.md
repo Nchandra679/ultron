@@ -34,13 +34,12 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 
 ### What ship does
 
-1. Runs the `verify` skill: build, lint, tests and a read through the diff.
-2. Launches the `tester` agent and adds tests for the gaps it finds.
-3. Launches the `security-reviewer` agent if the diff touches auth, input, data, dependencies or secrets.
-4. Updates docs.
-5. Launches the `reviewer` agent and fixes every BLOCKER.
-6. Repeats verify and review if code changed, for at most two rounds. Verify is also repeated if anything else changed, such as docs. If a BLOCKER is still open, it stops and tells you.
-7. Records the review, then saves reusable lessons to `.ultron/memory.md`.
+1. Updates docs, then runs the `verify` skill: build, lint, tests and a read through the diff.
+2. Launches the `tester` and `reviewer` agents at the same time, on everything that differs from the default branch. The `security-reviewer` joins them if the change touches auth, input, data, dependencies or secrets.
+3. Reads each agent's [verdict](#verdicts). If all pass, it goes to step 5.
+4. Fixes every BLOCKER, adds missing tests, repeats verify, and has the changed code reviewed again. It does this at most twice. If a BLOCKER is still open, it stops and tells you.
+5. Records the review, which prompts you, but only if the code is exactly what the reviewers last saw.
+6. Saves reusable lessons to `.ultron/memory.md`.
 
 It does not commit. That is left to `/ultron:pr`.
 
@@ -69,6 +68,16 @@ These four skills are not in the table above, and you can call them the same way
 None of them has an edit tool, and those with Bash are told not to edit files. To change models, see [Configuration](configuration.md#agent-models).
 
 Reviewers sort findings into **BLOCKER** (must be fixed before merging), **SHOULD FIX** and **NIT**.
+
+### Verdicts
+
+`tester`, `reviewer` and `security-reviewer` end their report with a JSON block:
+
+```json
+{"agent": "reviewer", "verdict": "fail", "blockers": [{"location": "src/api.ts:42", "issue": "null user is not handled"}]}
+```
+
+`verdict` is `pass` only if the review was finished and `blockers` is empty. `ship` and `secure` treat a missing, malformed or contradictory block as not a pass. A pass does not record anything by itself: you still get the prompt.
 
 ## Files ultron writes
 

@@ -42,8 +42,19 @@ GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # gate_sub_ask <subcommand> [arg]: gate.sh subcommands that record an approval or attestation need the user's OK.
 gate_sub_ask() {
+  local list id
   case "$1" in
-    trust) ask "gate.sh trust (approves running the project.md build/lint/test commands)" ;;
+    trust)
+      list=$(cd "$GUARD_CWD" 2>/dev/null && "$GUARD_DIR/gate.sh" commands 2>/dev/null)
+      # The list is read before the command runs. Only an id that matches it ties the approval to
+      # what is shown: the command may change project.md or folder before trust runs.
+      id=$(printf '%s\n' "$list" | sed -n 's/^id: //p')
+      if [ -n "$id" ] && [ "${2:-}" = "$id" ]; then
+        ask "gate.sh trust (approves running these project.md commands with your privileges: $list)"
+      else
+        ask "gate.sh trust (WARNING: its id does not match the commands readable now, so what it would approve cannot be shown. Deny it and run 'gate.sh trust <id>' on its own, with the id from 'gate.sh commands')"
+      fi
+      ;;
     pass) ask "gate.sh pass (records that verify, review or security passed)" ;;
     plan) case "${2:-}" in approve | skip) ask "gate.sh plan $2 (records a plan approval or waiver)" ;; esac ;;
   esac
@@ -451,6 +462,10 @@ analyze() {
   local -a words=() delims=()
   local cur='' inword=0 q='' i=0 n=${#s} c nx
   local prev_sep='' prev_cmd='' prev_text=''
+  # At each open "(": GUARD_CWD (a `cd` in a subshell ends with it) and the case state around it.
+  local -a dirs=() states=()
+  # cases: open `case` commands. patt: 1 while the next ")" would end a case pattern, not a subshell.
+  local cases=0 patt=0 iw
 
   flush_word() {
     if [ $inword -eq 1 ]; then
@@ -459,12 +474,25 @@ analyze() {
       inword=0
     fi
   }
+  # track_case: does the segment in `words` open or close a `case`?
+  track_case() {
+    local w
+    for w in "${words[@]}"; do
+      case "$w" in
+        if | then | elif | else | while | until | do | '{' | '!' | time) ;;
+        'case') cases=$((cases + 1)); patt=1; return ;;
+        'esac') [ $cases -gt 0 ] && cases=$((cases - 1)); patt=0; return ;;
+        *) return ;;
+      esac
+    done
+  }
   end_segment() {
     flush_word
     if [ ${#words[@]} -gt 0 ]; then
       check_segment "$prev_sep" "$prev_cmd" "$prev_text" "$depth" "${words[@]}"
       prev_cmd=$CS_CMD
       prev_text=$CS_TEXT
+      track_case
     fi
     prev_sep=$1
     words=()
@@ -619,7 +647,11 @@ analyze() {
           end_segment ';'
           [ ${#delims[@]} -gt 0 ] && skip_heredocs
           ;;
-        ';') end_segment ';' ;;
+        ';')
+          end_segment ';'
+          # ";;" (or ";&"): the next pattern of the case follows
+          case "${s:$((i + 1)):1}" in ';' | '&') [ $cases -gt 0 ] && patt=1 ;; esac
+          ;;
         '|')
           nx=${s:$((i + 1)):1}
           if [ "$nx" = '|' ]; then i=$((i + 1)); end_segment '||'
@@ -633,7 +665,28 @@ analyze() {
           elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '&&'
           else end_segment '&'; fi
           ;;
-        '(' | ')' | '`') end_segment ';' ;;
+        '(')
+          iw=$inword
+          end_segment ';'
+          # "case x in (x)": the optional "(" before a pattern opens nothing
+          if [ $patt -eq 0 ] || [ $iw -eq 1 ]; then
+            dirs+=("$GUARD_CWD")
+            states+=("$cases $patt")
+            cases=0
+            patt=0
+          fi
+          ;;
+        ')')
+          end_segment ';'
+          if [ $patt -eq 1 ]; then
+            patt=0
+          elif [ ${#dirs[@]} -gt 0 ]; then
+            GUARD_CWD=${dirs[${#dirs[@]} - 1]}
+            read -r cases patt <<<"${states[${#states[@]} - 1]}"
+            unset "dirs[${#dirs[@]} - 1]" "states[${#states[@]} - 1]"
+          fi
+          ;;
+        '`') end_segment ';' ;;
         '#')
           if [ $inword -eq 0 ]; then
             # comment: skip to the end of the line (i stops on the last comment character)
@@ -681,7 +734,11 @@ analyze() {
 
 analyze "$cmd" 0
 # gate records live in .git/ultron; hand-editing them would forge a gate or an approval.
-case "$cmd" in *.git/ultron*) ask "touching .git/ultron (gate and approval records)" ;; esac
+# In a linked worktree or submodule they live deeper, such as .git/worktrees/<name>/ultron.
+lc=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]') # macOS file systems usually ignore case
+if [[ $lc =~ \.git/([^[:space:]]*/)?ultron([^a-z0-9._-]|$) || $lc =~ ultron/(trusted|gates/|plans/) ]]; then
+  ask "touching .git/ultron (gate and approval records)"
+fi
 if [ -n "$ASK_REASON" ]; then
   [ -n "$GATE_DIR" ] && ASK_REASON="$ASK_REASON.$(gate_note)"
   jq -nc --arg r "ultron guard: $ASK_REASON needs your approval (standards: no push, merge, tag, publish or deploy without it)." \

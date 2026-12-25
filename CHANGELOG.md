@@ -16,6 +16,31 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 ### Fixed
 - `tests/plugin-structure.test.sh` reads names that contain a hyphen.
 
+## [0.12.1]
+
+### Fixed
+- `scripts/handoff.sh`: `note add` could lose a note when several ran at once. A lock released just as its age was read counted as decades old, so the lock another process had just taken could be moved away and two writers got in. A missing lock is now never stale, and only one process at a time may remove a stale lock, after checking its age again.
+- `scripts/handoff.sh`: `note add` no longer writes without the lock after giving up, which could also lose notes. It waits 15s instead of 5s, longer than the 10s after which a killed process's lock is removed. If it still cannot get the lock it fails with "note NOT saved" and names the lock to remove.
+
+## [0.12.0]
+
+### Added
+- Fast checks after every edit. Two optional fields in `.ultron/project.md`, `lint-fast` and `typecheck`, run after Claude edits a file, once the formatter is done. A failure goes back to Claude with trimmed output. The commands run only after the user approves them with `gate.sh trust`, and again after any change to them. The edited file is passed as `$ULTRON_FILE`, never as part of the command text. Each command is stopped after 30 seconds (`ULTRON_FAST_CHECKS_TIMEOUT`). Markdown, `.rst`, `.ultron/` and git-ignored files are skipped. `ULTRON_FAST_CHECKS=off` disables them. `/ultron:init` detects and proposes both fields. `tests/fast-checks.test.sh`.
+- `reviewer`, `security-reviewer` and `tester` end their report with a small JSON verdict (`pass` or `fail`, plus blockers). `/ultron:ship` and `/ultron:secure` count a missing, malformed or contradictory verdict as not a pass.
+
+### Changed
+- `/ultron:ship` launches the tester, reviewer and security reviewer together on the same diff instead of one after another. Docs are updated before the reviews. After fixes, the reviewer always runs again, for at most two fix rounds, and the review is recorded only if the code is identical to what the reviewers last saw.
+- The three review agents now include untracked files, and use the scope they are given, so work already committed on the branch is reviewed too.
+- The prompt for `gate.sh trust` lists the exact commands you are approving, and the approval is refused if a command contains control or invisible characters. `gate.sh trust` now needs the id of the commands you were shown, and the prompt warns instead of listing commands if the id does not match them. New: `gate.sh commands`.
+- `/ultron:secure` has the security reviewer look again after fixes, and records only a pass on unchanged code.
+
+### Fixed
+- `scripts/gate.sh`: the commands compared with the approval are now the ones that run. Before, a `project.md` edited while `run verify` was working could get a new, unapproved command run.
+- `scripts/gate.sh`: a folder in a cloned repo that git takes for a bare repository can no longer supply its own approval record.
+- `scripts/guard-bash.sh`: a `cd` inside `( ... )` no longer affects the commands after it, so `(cd feature-repo); git push` on `main` is blocked and `(cd main-repo); git push` on a feature branch is not. The `)` of a `case` pattern does not end the subshell.
+- Changing gate and approval records by hand now prompts in linked worktrees and submodules, and through a symbolic link. Any edit of a file inside a git directory, or named `.git`, prompts.
+- `gate.sh trust` and `run verify` refuse a `project.md` reached through a symbolic link, as the hooks already did.
+
 ## [0.11.2]
 
 ### Fixed

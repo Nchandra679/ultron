@@ -78,11 +78,12 @@ If you are not sure what to build yet, start with `/ultron:discover`. If there a
 Tell Claude to go ahead. While it works, the hooks run in the background:
 
 - Supported files are formatted after each edit, if the formatter is installed.
+- If you set up [fast checks](configuration.md#fast-checks), they run after each edit and Claude sees any failure.
 - Edits that contain a likely secret are blocked.
 - Edits that weaken a test, such as adding a `.skip`, prompt you first.
 - If Claude tries to finish with unchecked code edits, it is sent back once to run your checks.
 
-The first time Claude runs your checks in a repo, it must show you the build, lint and test commands and get your approval, because they run with your privileges. You will see a prompt for `gate.sh trust`. It appears again if those commands change, or in a new clone or worktree.
+The first time Claude runs your checks in a repo, it must show you the commands (build, lint, test and any fast checks) and get your approval, because they run with your privileges. You will see a prompt for `gate.sh trust`. It appears again if those commands change, or in a new clone or worktree.
 
 ## 5. Check it
 

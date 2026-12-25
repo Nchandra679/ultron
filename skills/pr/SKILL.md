@@ -1,6 +1,7 @@
 ---
 name: pr
 description: Use when asked to commit, push, or open a pull request, including "push to main" (it goes through a branch and PR instead). Runs the gate, writes the commit and PR description. Pushes only after an explicit yes, never merges, and never pushes to the default branch.
+argument-hint: <optional title>
 ---
 # Commit and pull request
 

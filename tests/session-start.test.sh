@@ -2,6 +2,7 @@
 # Tests scripts/session-start.sh: loads .ultron/project.md into session context.
 . "$(dirname "$0")/lib.sh"
 hook="$ROOT/scripts/session-start.sh"
+unset HARNESS_HOOK_PROFILE ULTRON_STATUS # a developer's own settings must not change the results
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -329,6 +330,76 @@ elapsed=$(( $(date +%s) - start ))
 fast=0
 [ "$elapsed" -le 5 ] || fast=1
 check "status: hook runs in under 5s (took ${elapsed}s)" 0 "$fast"
+
+# --- without jq: one visible warning, in valid JSON ---
+# A PATH holding only the tools the hooks use, so jq is missing wherever the machine keeps it.
+nojq="$tmp/nojq"
+mkdir -p "$nojq" "$tmp/plain"
+ln -s "$BASH" "$nojq/bash"
+for t in env git cat grep awk sed tr wc head tail cut sort uniq dirname basename mktemp date rm mkdir mv; do
+  p=$(command -v "$t") && ln -s "$p" "$nojq/$t"
+done
+PATH="$nojq" "$BASH" -c 'command -v jq' >/dev/null 2>&1
+check "no jq: the test PATH really lacks jq" 1 "$?"
+usermsg() { printf '%s' "$out" | jq -r '.systemMessage // ""' 2>/dev/null; }
+
+rm -rf "$repo/.ultron"
+for SRC in startup resume clear; do
+  run PATH="$nojq"
+  check "no jq, $SRC: exits 0" 0 "$rc"
+  printf '%s' "$out" | jq -es 'length == 1 and .[0].hookSpecificOutput.hookEventName == "SessionStart"' >/dev/null 2>&1
+  check "no jq, $SRC: exactly one valid JSON object" 0 "$?"
+  usermsg | grep -q 'INACTIVE.*Install jq.*https://jqlang.org/download/'
+  check "no jq, $SRC: the user is told the guardrails are inactive and how to install jq" 0 "$?"
+  has "every ultron hook is off"
+  check "no jq, $SRC: the model is told too" 0 "$?"
+done
+SRC=compact run PATH="$nojq"
+check "no jq, compact: exits 0" 0 "$rc"
+check "no jq, compact: the user warning is not repeated within a session" "" "$(usermsg)"
+has "every ultron hook is off"
+check "no jq, compact: the model is reminded" 0 "$?"
+unset SRC
+out=$(printf '{\n  "source" : "compact"\n}' | env PATH="$nojq" "$hook" 2>/dev/null)
+check "no jq, compact: recognised in spaced JSON" "" "$(usermsg)"
+out=$(printf '{"source":"startup"}' | env -i PATH=/nonexistent "$BASH" "$hook" 2>&1)
+usermsg | grep -q INACTIVE
+check "no jq: needs no external command at all" 0 "$?"
+jq -e '[.hooks.SessionStart[].matcher | split("|")[]] | contains(["startup","resume","clear"])' "$ROOT/hooks/hooks.json" >/dev/null
+check "hooks.json runs session start on startup, resume and clear" 0 "$?"
+
+DIR="$tmp/plain" run PATH="$nojq"
+usermsg | grep -q INACTIVE
+check "no jq: warns outside a git repo" 0 "$?"
+mkdir -p "$tmp/we\"ird \\dir"
+DIR="$tmp/we\"ird \\dir" run PATH="$nojq"
+usermsg | grep -q INACTIVE
+check "no jq: a cwd with quotes and backslashes cannot break the JSON" 0 "$?"
+for stdin in '' 'not json'; do
+  out=$(printf '%s' "$stdin" | env PATH="$nojq" "$hook" 2>/dev/null)
+  usermsg | grep -q INACTIVE
+  check "no jq: warns on stdin '$stdin'" 0 "$?"
+done
+run PATH="$nojq" HARNESS_HOOK_PROFILE=off
+check "no jq: HARNESS_HOOK_PROFILE=off silences the warning" "" "$out"
+run HARNESS_HOOK_PROFILE=standard
+check "with jq: no warning" "" "$(usermsg)"
+
+# The other hooks stay quiet, so the warning is not repeated on every tool call.
+mkdir -p "$repo/.ultron"
+printf -- '- test: npm test\n' >"$repo/.ultron/project.md"
+n=0
+while IFS= read -r c; do
+  case "$c" in *session-start.sh*) continue ;; esac
+  n=$((n + 1))
+  rc=0
+  out=$(jq -nc --arg d "$repo" '{cwd:$d,session_id:"s",trigger:"auto",hook_event_name:"PreToolUse",prompt:"push to main",
+      tool_input:{command:"git push -f",file_path:($d + "/a.test.js"),content:("k = \"AKIA" + "Q3EGRZ7XK2LMN4PT\"")}}' \
+    | env PATH="$nojq" CLAUDE_PLUGIN_ROOT="$ROOT" "$BASH" -c "$c" 2>&1) || rc=$?
+  check "no jq: '${c##*/}' exits 0" 0 "$rc"
+  check "no jq: '${c##*/}' prints nothing" "" "$out"
+done < <(jq -r '.hooks[][].hooks[].command' "$ROOT/hooks/hooks.json")
+check "no jq: other hooks were found in hooks.json" 1 "$((n > 0))"
 
 # --- garbage stdin never fails the session ---
 rc=0

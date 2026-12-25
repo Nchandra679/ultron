@@ -4,13 +4,13 @@ This guide takes you from install to your first pull request with ultron. It ass
 
 ## 1. Install
 
-Check that `jq` is available. The hooks need it, and turn themselves off without it.
+Check that `jq` is available. The hooks need it. Without it they turn themselves off, and you see a warning that the guardrails are inactive each time a session starts.
 
 ```bash
 jq --version
 ```
 
-If that fails, install it with your package manager (`brew install jq`, `apt install jq`).
+If that fails, install it with your package manager (`brew install jq`, `apt install jq`), then start a new session.
 
 In Claude Code, add the marketplace and install the plugin:
 
@@ -106,7 +106,7 @@ This step usually relies on the [GitHub CLI](https://cli.github.com/) (`gh`), so
 
 ## Next steps
 
-- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Release stops before tagging or publishing, and deploy stops before production.
+- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Release stops before tagging or publishing, and deploy stops before running anything, each with a rollback path for you to approve.
 - Come back later and run `/ultron:lifecycle` to see where you left off.
 - To require an approved plan before code edits, turn on [`require-plan`](configuration.md#require-plan).
 - To see exactly what is blocked and what is not, read [Hooks and guardrails](hooks.md).

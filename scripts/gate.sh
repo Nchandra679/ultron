@@ -14,10 +14,10 @@
 #   gate.sh status                      table of gates: fresh / stale / missing
 #   gate.sh run verify                  run build, lint, test from .ultron/project.md; record on success
 #                                       (refused until the user has approved those commands: gate.sh trust)
-#   gate.sh trust [id]                  record that the user approved the current build/lint/test commands,
-#                                       and lint-fast/typecheck if set (those run after every edit). With
-#                                       the id printed next to the commands, refused if they changed since
-#   gate.sh commands                    list the commands an approval would cover
+#   gate.sh trust <id>                  record that the user approved the current build/lint/test commands,
+#                                       and lint-fast/typecheck if set (those run after every edit). The id
+#                                       is printed with the commands; refused if they changed since
+#   gate.sh commands                    list the commands an approval would cover, and their id
 #   gate.sh pass verify --manual "why"  record verify when the commands could not be run by the script
 #   gate.sh pass review|security        record that the reviewer / security review found no open BLOCKER
 #   gate.sh missing                     names of required gates (verify, review) that are not fresh
@@ -166,7 +166,8 @@ cmd_trust() {
   mkdir -p "$GD" || die "cannot write $GD"
   local h
   h=$(cmds_hash) || die "need sha256sum or shasum to record approval"
-  [ -n "${1:-}" ] && [ "$1" != "$h" ] && die "the commands are not the ones with that id (changed, or another folder). Show the user the current ones: $SELF commands"
+  [ -n "${1:-}" ] || die "trust needs the id of the commands the user saw. Show them to the user with: $SELF commands"
+  [ "$1" != "$h" ] && die "the commands are not the ones with that id (changed, or another folder). Show the user the current ones: $SELF commands"
   list_cmds | hidden_chars && die "a command in .ultron/project.md contains control or invisible characters; remove them first"
   printf '%s\n' "$h" >"$GD/trusted"
   echo "trusted the current commands for this repo:"

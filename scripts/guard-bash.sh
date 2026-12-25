@@ -42,11 +42,18 @@ GUARD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # gate_sub_ask <subcommand> [arg]: gate.sh subcommands that record an approval or attestation need the user's OK.
 gate_sub_ask() {
-  local list
+  local list id
   case "$1" in
     trust)
       list=$(cd "$GUARD_CWD" 2>/dev/null && "$GUARD_DIR/gate.sh" commands 2>/dev/null)
-      ask "gate.sh trust (approves running these project.md commands with your privileges: ${list:-the list is not available, so check .ultron/project.md yourself})"
+      # The list is read before the command runs. Only an id that matches it ties the approval to
+      # what is shown: the command may change project.md or folder before trust runs.
+      id=$(printf '%s\n' "$list" | sed -n 's/^id: //p')
+      if [ -n "$id" ] && [ "${2:-}" = "$id" ]; then
+        ask "gate.sh trust (approves running these project.md commands with your privileges: $list)"
+      else
+        ask "gate.sh trust (WARNING: its id does not match the commands readable now, so what it would approve cannot be shown. Deny it and run 'gate.sh trust <id>' on its own, with the id from 'gate.sh commands')"
+      fi
       ;;
     pass) ask "gate.sh pass (records that verify, review or security passed)" ;;
     plan) case "${2:-}" in approve | skip) ask "gate.sh plan $2 (records a plan approval or waiver)" ;; esac ;;
@@ -455,6 +462,7 @@ analyze() {
   local -a words=() delims=()
   local cur='' inword=0 q='' i=0 n=${#s} c nx
   local prev_sep='' prev_cmd='' prev_text=''
+  local -a dirs=() # GUARD_CWD at each open "(": a `cd` in a subshell ends with it
 
   flush_word() {
     if [ $inword -eq 1 ]; then
@@ -637,7 +645,15 @@ analyze() {
           elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '&&'
           else end_segment '&'; fi
           ;;
-        '(' | ')' | '`') end_segment ';' ;;
+        '(') end_segment ';'; dirs+=("$GUARD_CWD") ;;
+        ')')
+          end_segment ';'
+          if [ ${#dirs[@]} -gt 0 ]; then
+            GUARD_CWD=${dirs[${#dirs[@]} - 1]}
+            unset "dirs[${#dirs[@]} - 1]"
+          fi
+          ;;
+        '`') end_segment ';' ;;
         '#')
           if [ $inword -eq 0 ]; then
             # comment: skip to the end of the line (i stops on the last comment character)

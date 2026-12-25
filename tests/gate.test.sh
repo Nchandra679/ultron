@@ -58,7 +58,7 @@ check "fingerprint of an ignored .ultron/ repo has only the code" ".gitignore a.
   "$(git -C "$ign" ls-tree -r --name-only "$fpi" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 echo "note" >>"$ign/.ultron/project.md"
 check "fingerprint ignores edits in an ignored .ultron/" "$fpi" "$(gi_run fingerprint)"
-gi_run trust >/dev/null 2>&1
+gi_run trust "$(gi_run commands 2>/dev/null | sed -n 's/^id: //p')" >/dev/null 2>&1
 gi_run run verify >/dev/null 2>&1; check "run verify works when .ultron/ is ignored" 0 "$?"
 echo x >>"$ign/a.txt"
 check "ignored .ultron/: verify goes stale after an edit" 0 "$(gi_run status 2>/dev/null | grep -q 'verify .*stale' && echo 0 || echo 1)"
@@ -74,7 +74,7 @@ gi_run fingerprint >/dev/null 2>&1; check "fingerprint fails on a git add error 
 # --- status / run / pass ---
 check "status: verify missing at first" 0 "$(g status 2>/dev/null | grep -q 'verify .*missing' && echo 0 || echo 1)"
 g run verify >/dev/null 2>&1; check "run verify is refused until the commands are trusted" 1 "$?"
-g trust >/dev/null 2>&1
+g trust "$(g commands 2>/dev/null | sed -n 's/^id: //p')" >/dev/null 2>&1
 check "trust records a sha256" 64 "$(tr -d '\n' <"$(git rev-parse --absolute-git-dir)/ultron/trusted" | wc -c | tr -d ' ')"
 empty_bin="$tmp/nohash"; mkdir -p "$empty_bin"; ln -s "$(command -v bash)" "$empty_bin/bash"
 for t in git jq cut tr sed grep head cat mkdir cp rm mktemp date wc dirname basename cksum; do p=$(command -v $t) && ln -sf "$p" "$empty_bin/$t"; done
@@ -86,14 +86,14 @@ check "status: verify stale after an edit" 0 "$(g status 2>/dev/null | grep -q '
 
 printf '# Project config\n- test: false\n' >.ultron/project.md
 g run verify >/dev/null 2>&1; check "changed commands need a new trust" 1 "$?"
-g trust >/dev/null 2>&1
+g trust "$(g commands 2>/dev/null | sed -n 's/^id: //p')" >/dev/null 2>&1
 g run verify >/dev/null 2>&1; check "run verify fails when the test command fails" 1 "$?"
 check "failed run does not refresh the gate" 0 "$(g status 2>/dev/null | grep -q 'verify .*stale' && echo 0 || echo 1)"
 printf '# Project config\n- build:\n' >.ultron/project.md
-g trust >/dev/null 2>&1
+g trust "$(g commands 2>/dev/null | sed -n 's/^id: //p')" >/dev/null 2>&1
 g run verify >/dev/null 2>&1; check "run verify fails with no commands configured" 1 "$?"
 printf '# Project config\n- test: true\n' >.ultron/project.md
-g trust >/dev/null 2>&1
+g trust "$(g commands 2>/dev/null | sed -n 's/^id: //p')" >/dev/null 2>&1
 
 g pass verify >/dev/null 2>&1; check "pass verify without --manual is refused" 1 "$?"
 g pass verify --manual >/dev/null 2>&1; check "pass verify --manual needs a note" 1 "$?"

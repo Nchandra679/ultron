@@ -64,7 +64,7 @@ When the guard recognises one of these, Claude cannot run it. If you want it to 
 | GitHub CLI | `gh pr create`, `gh pr merge`, `gh release create`, `edit` or `delete`, `gh repo delete` |
 | Publishing | `publish` with `npm`, `pnpm`, `yarn`, `bun`, `cargo` or `poetry`; `twine upload`, `gem push`, `docker push` |
 | Deploying | `terraform apply` (also `tofu`, `terragrunt`); `kubectl apply`, `rollout`, `replace`, `patch` or `scale` (also `oc`); `helm upgrade`, `install`, `rollback` or `uninstall`; `fly deploy`; `vercel` or `netlify` with `--prod` |
-| ultron's own records | `gate.sh trust`, `gate.sh pass`, `gate.sh plan approve` or `skip`, and commands that mention the `ultron` folder of a git directory. For `trust`, the prompt lists the commands you are approving |
+| ultron's own records | `gate.sh trust`, `gate.sh pass`, `gate.sh plan approve` or `skip`, and commands that mention the `ultron` folder of a git directory. For `trust`, the prompt lists the commands you are approving, or warns you if the id given does not match them |
 
 Deploys through `npm run`, `make` or a script are not recognised. See [Limits](#limits).
 
@@ -217,4 +217,5 @@ In particular:
 - **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
 - **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter, fast checks and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
+- **A work tree with no `.git` entry is not supported**, such as one set only through `core.worktree` (unless `GIT_DIR` is set). The gates do nothing there, and `gate.sh` says it is not in a git repository.
 - **Without `jq` every hook is off.** You see one warning when a session starts, resumes or is cleared, and Claude is told too (after a compaction, only Claude is reminded). Nothing is repeated on later tool calls.

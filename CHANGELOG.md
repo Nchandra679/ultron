@@ -14,7 +14,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 ### Changed
 - `/ultron:ship` launches the tester, reviewer and security reviewer together on the same diff instead of one after another. Docs are updated before the reviews. After fixes, the reviewer always runs again, for at most two fix rounds, and the review is recorded only if the code is identical to what the reviewers last saw.
 - The three review agents now include untracked files, and use the scope they are given, so work already committed on the branch is reviewed too.
-- The prompt for `gate.sh trust` lists the exact commands you are approving, and the approval is refused if a command contains control or invisible characters, or if the id given with it no longer matches. New: `gate.sh commands`.
+- The prompt for `gate.sh trust` lists the exact commands you are approving, and the approval is refused if a command contains control or invisible characters. `gate.sh trust` now needs the id of the commands you were shown, and the prompt warns instead of listing commands if the id does not match them. New: `gate.sh commands`.
 - `/ultron:secure` has the security reviewer look again after fixes, and records only a pass on unchanged code.
 
 ### Fixed

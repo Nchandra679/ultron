@@ -16,7 +16,8 @@ export LOG="$log"
 
 # config <line...>: write project.md with these lines
 config() { printf '# Project config\n- test: true\n' >.ultron/project.md; printf '%s\n' "$@" >>.ultron/project.md; }
-trust() { "$gate" trust >/dev/null 2>&1; }
+cid() { "$gate" commands 2>/dev/null | sed -n 's/^id: //p'; }
+trust() { "$gate" trust "$(cid)" >/dev/null 2>&1; }
 # edit <file> [env...]: run the hook as after an edit; sets RC, OUT and ERR
 edit() {
   : >"$log"
@@ -53,7 +54,7 @@ check "unapproved: another session is told too" 0 "$(has "$OUT" "NOT run")"
 "$gate" run verify >/dev/null 2>"$tmp/err"
 check "run verify is refused until the fast checks are approved" 1 "$?"
 check "the refusal lists the fast check" 0 "$(has "$(cat "$tmp/err")" "lint-fast (after every edit)")"
-check "trust lists what it approved" 0 "$(has "$("$gate" trust)" "lint-fast (after every edit)")"
+check "trust lists what it approved" 0 "$(has "$("$gate" trust "$(cid)")" "lint-fast (after every edit)")"
 
 edit "$repo/src/a.txt"
 check "approved: runs" "$repo/src/a.txt" "$(cat "$log")"
@@ -267,7 +268,7 @@ mv "$tmp/dot-ultron" .ultron
 # --- what the user approves is what runs ---
 printf '<!--\n- lint-fast: echo hidden >>"$LOG"\n-->\n- lint-fast: echo safe\n' >.ultron/project.md
 check "commands lists the one that would run" 0 "$(has "$("$gate" commands)" "echo hidden")"
-out=$(jq -nc --arg d "$tmp" --arg c "cd $repo && $gate trust" '{tool_input:{command:$c},cwd:$d}' | "$ROOT/scripts/guard-bash.sh")
+out=$(jq -nc --arg d "$tmp" --arg c "cd $repo && $gate trust $("$gate" commands | sed -n 's/^id: //p')" '{tool_input:{command:$c},cwd:$d}' | "$ROOT/scripts/guard-bash.sh")
 check "the trust prompt lists the commands" 0 "$(has "$out" "echo hidden")"
 SID=s9 edit "$repo/src/a.txt"
 check "the notice lists the commands" 0 "$(has "$OUT" "echo hidden")"
@@ -277,22 +278,36 @@ check "commands prints the new id" 0 "$("$gate" commands | grep -qE '^id: [0-9a-
 "$gate" trust "$id" >/dev/null 2>&1
 check "an id from before a change is refused" 1 "$?"
 config "- lint-fast: echo a #$(printf '\r')echo b"
-"$gate" trust >/dev/null 2>&1
+"$gate" trust "$(cid)" >/dev/null 2>&1
 check "control characters in a command are refused" 1 "$?"
 config "- lint-fast: echo a $(printf '\342\200\256')b"
-"$gate" trust >/dev/null 2>&1
+"$gate" trust "$(cid)" >/dev/null 2>&1
 check "bidi marks in a command are refused" 1 "$?"
 for c in '\330\234' '\302\205' '\302\240' '\302\255' '\341\240\216' '\343\205\244' '\342\200\212' '\343\200\200' '\342\240\200' '\363\240\201\201' '\342\200\213' '\357\273\277'; do
   # shellcheck disable=SC2059 # the escapes are the point
   config "- lint-fast: echo a$(printf "$c")b"
-  "$gate" trust >/dev/null 2>&1
+  "$gate" trust "$(cid)" >/dev/null 2>&1
   check "invisible character $c is refused" 1 "$?"
 done
 config '- lint-fast: echo "é → ok"'
-"$gate" trust >/dev/null 2>&1
+"$gate" trust "$(cid)" >/dev/null 2>&1
 check "ordinary non-ASCII text is accepted" 0 "$?"
 config "$pass"
 trust
+
+# --- the trust prompt only lists commands that the id ties it to ---
+"$gate" trust >/dev/null 2>&1
+check "trust without an id is refused" 1 "$?"
+mkdir -p "$tmp/b/.ultron" && git -C "$tmp/b" init -q && printf -- '- test: echo from-b\n' >"$tmp/b/.ultron/project.md"
+prompt() { jq -nc --arg d "$repo" --arg c "$1" '{tool_input:{command:$c},cwd:$d}' | "$ROOT/scripts/guard-bash.sh"; }
+out=$(prompt "(cd $tmp/b && true); $gate trust $(cid)")
+check "a cd in a subshell does not change the list" "1 1" "$(has "$out" from-b) $(has "$out" WARNING)"
+out=$(prompt "(cd $tmp/b && $gate trust x)")
+check "inside the subshell its folder still counts" 0 "$(has "$out" WARNING)"
+out=$(prompt "printf -- '- test: echo NEW' > .ultron/project.md && $gate trust")
+check "trust without an id is flagged, with no list" "0 1" "$(has "$out" WARNING) $(has "$out" "test: ")"
+out=$(prompt "bash $gate trust 0000")
+check "a wrong id is flagged" 0 "$(has "$out" WARNING)"
 
 # --- worktrees have their own approval, and their records are protected ---
 git add -A && git commit -q -m init

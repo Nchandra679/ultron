@@ -42,9 +42,9 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 
 It does not commit. That is left to `/ultron:pr`.
 
-## Skills without a command of the same name
+## Skills not listed above
 
-Most skills share a name with their command. `/ultron:deploy` and `/ultron:release` in the table above are skills with no separate command file. These four have no command either, and you can call them the same way:
+Only `/ultron:lifecycle`, `/ultron:secure` and `/ultron:ship` are separate command files. The other commands in the table above are skills. These four skills are not in the table, and you can call them the same way:
 
 | Skill | Used by | What it does |
 |---|---|---|

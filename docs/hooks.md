@@ -201,5 +201,5 @@ In particular:
 - **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
 - **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
-- **Without `jq` every hook is off.** You see one warning when a session starts, resumes or is cleared, and Claude is told too. Nothing is repeated on later tool calls.
+- **Without `jq` every hook is off.** You see one warning when a session starts, resumes or is cleared, and Claude is told too (after a compaction, only Claude is reminded). Nothing is repeated on later tool calls.
 - **In a linked git worktree, gate records are less protected.** The prompt for changing them by hand looks for `.git/ultron`, but a worktree keeps them in `.git/worktrees/<name>/ultron`.

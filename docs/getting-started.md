@@ -106,7 +106,7 @@ This step usually relies on the [GitHub CLI](https://cli.github.com/) (`gh`), so
 
 ## Next steps
 
-- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Release stops before tagging or publishing, and deploy stops before production.
+- After merging, `/ultron:release` and `/ultron:deploy` cover shipping. Release stops before tagging or publishing, and deploy stops before running anything, each with a rollback path for you to approve.
 - Come back later and run `/ultron:lifecycle` to see where you left off.
 - To require an approved plan before code edits, turn on [`require-plan`](configuration.md#require-plan).
 - To see exactly what is blocked and what is not, read [Hooks and guardrails](hooks.md).

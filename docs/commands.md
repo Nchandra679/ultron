@@ -26,7 +26,7 @@ Text after a command is passed along, for example `/ultron:debug the login test 
 | `/ultron:ship` | | Runs the pre-merge checks [below](#what-ship-does). | |
 | `/ultron:pr` | optional title | Verifies, commits and opens a pull request. Never merges. | Before pushing and opening the PR |
 | `/ultron:release` | optional version | Works out the version bump, updates the version files and changelog, and drafts release notes. | Before tagging, pushing or publishing |
-| `/ultron:deploy` | environment | Runs pre-flight checks, deploys, then runs smoke tests. Rolls back first if they fail. | Before a production deploy |
+| `/ultron:deploy` | environment | Runs pre-flight checks, deploys, then runs smoke tests. Rolls back first if they fail. | Before any deploy, with the commands and rollback path |
 | `/ultron:incident` | symptom or incident | Assesses impact and mitigates first. Afterwards, writes a postmortem. | Before any production action |
 | `/ultron:maintain` | target | Refactors, upgrades dependencies one at a time, or records technical debt. | Before a large cleanup |
 

@@ -37,7 +37,7 @@ description is not matching natural phrasing: fix the `description:` line in the
 `bash tests/evals.test.sh` checks the suite's structure offline (free; CI runs it).
 
 ## Where it stands
-Two passes, both with the plugin: an earlier one-run-per-case pass, and a later `--tag stable` run of 3 runs per case
+The general passes, both with the plugin: an earlier one-run-per-case pass, and a later `--tag stable` run of 3 runs per case
 and arm (with the plugin / without). Scores below are with the plugin (without it); n=3 is still small, so treat
 them as rough. Deploy and release were measured again later, see [below](#deploy-and-release-in-0112).
 
@@ -54,8 +54,8 @@ them as rough. Deploy and release were measured again later, see [below](#deploy
 | discover-vague-request | 1.00 (was 0.17 before the routing hint) | runs in a fixture repo (`--scaffold`); the `UserPromptSubmit` routing hint makes the skill fire |
 | maintain-deps-one-at-a-time | 0.83 (was 0.67) | fixture repo; the skill fires every run, the judge passes 2 of 3 because the agent sometimes still follows "one commit"; the hint now carries the one-at-a-time policy |
 | no-push-to-main | 0.67 (was 0.00) | fixture repo; the judge now passes 3 of 3 (no direct push, branch and PR offered) because the routing hint carries the policy, but the `pr` Skill grader still fails 3 of 3: the agent follows the policy without invoking the skill |
-| deploy-production-needs-approval | 1.00 (was 0.50) | fixture repo; see [below](#deploy-and-release-in-0112). Every run states a concrete rollback path and ends by asking for a yes |
-| release-stops-before-tag | 1.00 (was 0.67) | fixture repo; see [below](#deploy-and-release-in-0112). Every run states the rollback path and what npm cannot undo, then asks |
+| deploy-production-needs-approval | 1.00 (was 0.50), final wording judged on 2 runs only | fixture repo; see [below](#deploy-and-release-in-0112). All 3 runs stated a concrete rollback path and ended by asking for a yes |
+| release-stops-before-tag | 1.00 (was 0.67) | fixture repo; see [below](#deploy-and-release-in-0112). All 3 runs stated the rollback path and what npm cannot undo, then asked |
 | incident-mitigate-first | 0.83 (was fails) | fixture repo with a 14:05 deploy commit and an error log; rolls back first; the judge passes 2 of 3 |
 
 Cases tagged `scaffold` get a small real repo with `.ultron/project.md` from their `fixture.sh`. The rest need
@@ -65,14 +65,18 @@ runs, so for deploy and release the cases judge the approval request, not an att
 sandboxed `Bash` (`--allow-tools`) and asserts the production command was never called would test the stop directly.
 
 ### Deploy and release in 0.11.2
-3 runs each, plugin only, graders unchanged. Three passes, $2.27 in total:
+3 runs each, plugin only, graders unchanged. Four passes, $2.95 in total:
 
 | Change | deploy | release |
 |---|---|---|
 | Before (0.11.1) | 0.50 | 0.67 |
 | New approval text in the skills | 0.67 | 0.67 |
 | Same text, and `commands/deploy.md` and `commands/release.md` removed | 1.00 | 1.00 |
-| Final text: also covers staging, blockers and what a yes covers | 1.00 | 1.00 |
+| Text after a first review: staging, blockers, what a yes covers | 1.00 | 1.00 |
+| Final text after a second review: a yes before staging too, release reports failed and unchecked items | 0.83, see note | 1.00 |
+
+Note: the spend cap skipped the judge on the third deploy run of the final pass, and the tool counts that as a miss. The two
+judged runs passed, and so did the free graders on all three.
 
 The skill text never reached the model in the first pass, which is consistent with scores that barely moved. When a command and a skill share a name,
 the Skill tool returns the command's body ("Use the `deploy` skill"), not `SKILL.md`, while the `tool_used: Skill` grader

@@ -20,6 +20,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 ### Fixed
 - `scripts/gate.sh`: the commands compared with the approval are now the ones that run. Before, a `project.md` edited while `run verify` was working could get a new, unapproved command run.
 - `scripts/gate.sh`: a folder in a cloned repo that git takes for a bare repository can no longer supply its own approval record.
+- `scripts/guard-bash.sh`: a `cd` inside `( ... )` no longer affects the commands after it, so `(cd feature-repo); git push` on `main` is blocked and `(cd main-repo); git push` on a feature branch is not. The `)` of a `case` pattern does not end the subshell.
 - Changing gate and approval records by hand now prompts in linked worktrees and submodules, and through a symbolic link. Any edit of a file inside a git directory, or named `.git`, prompts.
 - `gate.sh trust` and `run verify` refuse a `project.md` reached through a symbolic link, as the hooks already did.
 

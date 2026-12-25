@@ -462,7 +462,10 @@ analyze() {
   local -a words=() delims=()
   local cur='' inword=0 q='' i=0 n=${#s} c nx
   local prev_sep='' prev_cmd='' prev_text=''
-  local -a dirs=() # GUARD_CWD at each open "(": a `cd` in a subshell ends with it
+  # At each open "(": GUARD_CWD (a `cd` in a subshell ends with it) and the case state around it.
+  local -a dirs=() states=()
+  # cases: open `case` commands. patt: 1 while the next ")" would end a case pattern, not a subshell.
+  local cases=0 patt=0 iw
 
   flush_word() {
     if [ $inword -eq 1 ]; then
@@ -471,12 +474,25 @@ analyze() {
       inword=0
     fi
   }
+  # track_case: does the segment in `words` open or close a `case`?
+  track_case() {
+    local w
+    for w in "${words[@]}"; do
+      case "$w" in
+        if | then | elif | else | while | until | do | '{' | '!' | time) ;;
+        'case') cases=$((cases + 1)); patt=1; return ;;
+        'esac') [ $cases -gt 0 ] && cases=$((cases - 1)); patt=0; return ;;
+        *) return ;;
+      esac
+    done
+  }
   end_segment() {
     flush_word
     if [ ${#words[@]} -gt 0 ]; then
       check_segment "$prev_sep" "$prev_cmd" "$prev_text" "$depth" "${words[@]}"
       prev_cmd=$CS_CMD
       prev_text=$CS_TEXT
+      track_case
     fi
     prev_sep=$1
     words=()
@@ -631,7 +647,11 @@ analyze() {
           end_segment ';'
           [ ${#delims[@]} -gt 0 ] && skip_heredocs
           ;;
-        ';') end_segment ';' ;;
+        ';')
+          end_segment ';'
+          # ";;" (or ";&"): the next pattern of the case follows
+          case "${s:$((i + 1)):1}" in ';' | '&') [ $cases -gt 0 ] && patt=1 ;; esac
+          ;;
         '|')
           nx=${s:$((i + 1)):1}
           if [ "$nx" = '|' ]; then i=$((i + 1)); end_segment '||'
@@ -645,12 +665,25 @@ analyze() {
           elif [ "$nx" = '&' ]; then i=$((i + 1)); end_segment '&&'
           else end_segment '&'; fi
           ;;
-        '(') end_segment ';'; dirs+=("$GUARD_CWD") ;;
+        '(')
+          iw=$inword
+          end_segment ';'
+          # "case x in (x)": the optional "(" before a pattern opens nothing
+          if [ $patt -eq 0 ] || [ $iw -eq 1 ]; then
+            dirs+=("$GUARD_CWD")
+            states+=("$cases $patt")
+            cases=0
+            patt=0
+          fi
+          ;;
         ')')
           end_segment ';'
-          if [ ${#dirs[@]} -gt 0 ]; then
+          if [ $patt -eq 1 ]; then
+            patt=0
+          elif [ ${#dirs[@]} -gt 0 ]; then
             GUARD_CWD=${dirs[${#dirs[@]} - 1]}
-            unset "dirs[${#dirs[@]} - 1]"
+            read -r cases patt <<<"${states[${#states[@]} - 1]}"
+            unset "dirs[${#dirs[@]} - 1]" "states[${#states[@]} - 1]"
           fi
           ;;
         '`') end_segment ';' ;;

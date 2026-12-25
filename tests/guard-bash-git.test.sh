@@ -42,4 +42,29 @@ check "feature cwd, then cd main && push blocked" 2 "$(exit_code "$feat" "if tru
 check "main cwd, { cd feature && push; } allowed" 0 "$(exit_code "$main" "{ cd $feat && git push; }")"
 check "main cwd, cd to a dir made by the command still only asks" 0 "$(exit_code "$main" 'git worktree add ../wt && cd ../wt && git push')"
 
+# a cd in a subshell ends with it; the ")" of a case pattern does not end the subshell
+check "main cwd, (cd feature); push blocked" 2 "$(exit_code "$main" "(cd $feat); git push")"
+check "feature cwd, (cd main); push allowed" 0 "$(exit_code "$feat" "(cd $main); git push")"
+while IFS= read -r body; do
+  check "still in the subshell's folder: $body" 2 "$(exit_code "$feat" "(cd $main; $body)")"
+  check "allowed in a feature folder: $body" 0 "$(exit_code "$main" "(cd $feat; $body)")"
+  check "back in the first folder after: $body" 2 "$(exit_code "$main" "(cd $feat; ${body//git push/true}); git push")"
+done <<'BODIES'
+case x in x) git push;; esac
+case x in (x) git push;; esac
+case x in a|b) true;; x) git push;; esac
+case x in a) true;; b) true;; esac; git push
+case $(echo x) in x) git push;; esac
+case x in @(x|y)) git push;; esac
+case x in x) (true); git push;; esac
+case x in x) case y in y) true;; esac; git push;; esac
+if true; then case x in x) git push;; esac; fi
+echo case x in; git push
+BODIES
+check "a multi-line case in a subshell" 2 "$(exit_code "$feat" "(cd $main
+case x in
+  a) true ;;
+  x) git push ;;
+esac)")"
+
 finish

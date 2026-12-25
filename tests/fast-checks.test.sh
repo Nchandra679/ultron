@@ -302,8 +302,11 @@ mkdir -p "$tmp/b/.ultron" && git -C "$tmp/b" init -q && printf -- '- test: echo 
 prompt() { jq -nc --arg d "$repo" --arg c "$1" '{tool_input:{command:$c},cwd:$d}' | "$ROOT/scripts/guard-bash.sh"; }
 out=$(prompt "(cd $tmp/b && true); $gate trust $(cid)")
 check "a cd in a subshell does not change the list" "1 1" "$(has "$out" from-b) $(has "$out" WARNING)"
-out=$(prompt "(cd $tmp/b && $gate trust x)")
-check "inside the subshell its folder still counts" 0 "$(has "$out" WARNING)"
+idb=$(cd "$tmp/b" && cid)
+out=$(prompt "(cd $tmp/b && $gate trust $idb)")
+check "inside the subshell its folder still counts" "0 1" "$(has "$out" from-b) $(has "$out" WARNING)"
+out=$(prompt "(cd $tmp/b; case x in x) $gate trust $idb;; esac)")
+check "a case pattern does not end the subshell" "0 1" "$(has "$out" from-b) $(has "$out" WARNING)"
 out=$(prompt "printf -- '- test: echo NEW' > .ultron/project.md && $gate trust")
 check "trust without an id is flagged, with no list" "0 1" "$(has "$out" WARNING) $(has "$out" "test: ")"
 out=$(prompt "bash $gate trust 0000")

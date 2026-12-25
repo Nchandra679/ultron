@@ -74,6 +74,37 @@ mtime() {
   else stat -f %m "$1" 2>/dev/null || echo 0; fi
 }
 
+# lock_stale <dir>: true if it exists and is older than 10s, so its owner was killed. A lock that is
+# gone (mtime 0) was just released: never stale, because the next one there belongs to somebody else.
+lock_stale() {
+  local m
+  m=$(mtime "$1")
+  [ "$m" -gt 0 ] && [ $(($(date +%s) - m)) -gt 10 ]
+}
+
+# take_lock <dir>: mkdir lock, released on exit. Waits 15s, longer than a lock takes to go stale, so
+# a killed owner is always outlasted. Returns 1 if it never got the lock; the caller must not write.
+# Only the holder of <dir>.break may remove a stale lock, and it checks the age again first: without
+# that, a second waiter acting on an old reading could remove the fresh lock of the one that broke it.
+take_lock() {
+  local _
+  for _ in $(seq 1 150); do
+    if mkdir "$1" 2>/dev/null; then
+      # shellcheck disable=SC2064 # expand the path now
+      trap "rmdir $(printf %q "$1") 2>/dev/null" EXIT
+      return 0
+    fi
+    if lock_stale "$1" && mkdir "$1.break" 2>/dev/null; then
+      # rm -rf: versions before this one could leave a directory inside the lock
+      lock_stale "$1" && rm -rf "$1"
+      rmdir "$1.break" 2>/dev/null
+      continue
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
 # plain file names only; anything odd is not echoed back into the model's context
 plain() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._/@+-]+$'; }
 
@@ -166,7 +197,7 @@ cmd_save() { # cmd_save <trigger>
 }
 
 cmd_note() {
-  local sub=${1:-show} f text lock tmp held lm _
+  local sub=${1:-show} f text lock tmp
   setup "$PWD" || die "not in a repo set up with /ultron:init (no .ultron/project.md)"
   f="$GD/notes/$(branch_key)"
   case "$sub" in
@@ -174,29 +205,13 @@ cmd_note() {
       text=$(printf '%s' "${2:-}" | one_line 240)
       [ -z "$text" ] && die "note add needs text"
       mkdir -p "$GD/notes" || die "cannot write $GD"
-      # short mkdir lock so parallel adds do not lose notes; proceeds anyway if it stays held
+      # adds append, then trim by rewriting the file, so one at a time or a note is lost
       lock="$GD/notes/.lock"
-      held=''
-      for _ in $(seq 1 50); do
-        # a lock older than 10s belongs to a killed process: break it
-        if [ -d "$lock" ]; then
-          lm=$(mtime "$lock")
-          # mv is atomic: of several breakers only one wins, and a lock someone just retaken is never removed
-          if [ $(($(date +%s) - lm)) -gt 10 ] && mv "$lock" "$lock.stale.$$" 2>/dev/null; then
-            # re-check what was actually moved: if it was a lock taken meanwhile, put it back
-            lm=$(mtime "$lock.stale.$$")
-            if [ $(($(date +%s) - lm)) -gt 10 ]; then rmdir "$lock.stale.$$" 2>/dev/null
-            else mv "$lock.stale.$$" "$lock" 2>/dev/null || rmdir "$lock.stale.$$" 2>/dev/null; fi
-          fi
-        fi
-        mkdir "$lock" 2>/dev/null && { held=1; break; }
-        sleep 0.1
-      done
-      [ -n "$held" ] && trap 'rmdir "$lock" 2>/dev/null' EXIT
+      take_lock "$lock" || die "notes are locked, note NOT saved. Try again; if it keeps failing, remove $lock and $lock.break"
       printf '%s: %s\n' "$(date -u +%Y-%m-%d)" "$text" >>"$f"
       # keep the file bounded
       tmp=$(mktemp "$GD/notes/.trim.XXXXXX") && tail -n 30 "$f" >"$tmp" && mv "$tmp" "$f"
-      [ -n "$held" ] && rmdir "$lock" 2>/dev/null
+      rmdir "$lock" 2>/dev/null
       trap - EXIT
       # forget notes of branches untouched for 90 days
       find "$GD/notes" -type f -mtime +90 -exec rm -f {} + 2>/dev/null

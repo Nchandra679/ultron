@@ -131,6 +131,91 @@ h note add "after stale lock" >/dev/null
 check "note add: stale lock is broken" 0 "$(has "$(h note show)" 'after stale lock')"
 check "note add: lock released" 1 "$([ -d "$gd/notes/.lock" ] && echo 0 || echo 1)"
 h note clear >/dev/null
+# Lock interleavings, forced rather than raced. Stubs of stat, date and sleep act as the other
+# process at the exact point where it matters ($LK_MODE), and note in $LK/violation if the lock it
+# holds is ever missing: that means note add took away a live lock, and two writers can lose a note.
+LK="$tmp/lk"
+mkdir -p "$LK/bin"
+cat >"$LK/bin/stub" <<'EOF'
+#!/usr/bin/env bash
+cmd=$(basename "$0")
+last=${*: -1}
+[ -e "$LK/held" ] && [ ! -d "$LK_LOCK" ] && touch "$LK/violation"
+case "$cmd" in
+  stat)
+    if [ "$LK_MODE" = released ] && [ "$last" = "$LK_LOCK" ] && [ ! -e "$LK/swapped" ]; then
+      # released just before the age is read, taken by another process just after
+      rmdir "$LK_LOCK"
+      "$LK_STAT" "$@"
+      rc=$?
+      mkdir "$LK_LOCK" && touch "$LK/swapped" "$LK/held"
+      exit $rc
+    fi
+    [ "$last" = "$LK_LOCK" ] && touch "$LK/aged"
+    exec "$LK_STAT" "$@"
+    ;;
+  date)
+    if [ "$LK_MODE" = replaced ] && [ -e "$LK/aged" ] && [ ! -e "$LK/swapped" ]; then
+      # the age of the stale lock is known; another process breaks it and takes a fresh one
+      rmdir "$LK_LOCK"
+      mkdir "$LK_LOCK" && touch "$LK/swapped" "$LK/held"
+    fi
+    # the clock moves 0.1s per sleep, so no test really waits
+    [ "$*" = +%s ] && { echo $(($("$LK_DATE" +%s) + $(wc -l <"$LK/ticks") / 10)); exit; }
+    exec "$LK_DATE" "$@"
+    ;;
+  sleep)
+    echo >>"$LK/ticks"
+    # the other process finishes its write and releases
+    [ -e "$LK/held" ] && rm "$LK/held" && rmdir "$LK_LOCK"
+    # or the lock is always freshly taken by somebody
+    [ "$LK_MODE" = busy ] && touch -t 203001010000 "$LK_LOCK"
+    exit 0
+    ;;
+esac
+EOF
+chmod +x "$LK/bin/stub"
+for c in stat date sleep; do ln -s stub "$LK/bin/$c"; done
+LK_STAT=$(command -v stat) LK_DATE=$(command -v date) LK_LOCK="$gd/notes/.lock"
+export LK LK_STAT LK_DATE LK_LOCK
+lk() { # lk <mode> <text>: note add against the stubs
+  rm -f "$LK/held" "$LK/swapped" "$LK/aged" "$LK/violation"
+  : >"$LK/ticks"
+  LK_MODE=$1 PATH="$LK/bin:$PATH" "$ho" note add "$2" 2>&1
+}
+flag() { [ -e "$LK/$1" ] && echo yes || echo no; }
+
+mkdir "$LK_LOCK"
+lk released "after release" >/dev/null
+check "note lock: released during the check, scenario ran" yes "$(flag swapped)"
+check "note lock: released lock is not stale, the next holder keeps it" no "$(flag violation)"
+check "note lock: note kept after release" 0 "$(has "$(h note show)" 'after release')"
+
+mkdir "$LK_LOCK" && touch -t 202001010000 "$LK_LOCK"
+lk replaced "after replace" >/dev/null
+check "note lock: stale lock replaced during the check, scenario ran" yes "$(flag swapped)"
+check "note lock: fresh lock that replaced a stale one is kept" no "$(flag violation)"
+check "note lock: note kept after replace" 0 "$(has "$(h note show)" 'after replace')"
+
+# a process killed a moment ago leaves a fresh lock: wait until it is stale, do not write around it
+mkdir "$LK_LOCK"
+lk killed "after kill" >/dev/null
+check "note lock: waits out a just-killed holder" 0 "$(has "$(h note show)" 'after kill')"
+check "note lock: just-killed holder's lock is cleaned up" no "$([ -d "$LK_LOCK" ] && echo yes || echo no)"
+rm -rf "$LK_LOCK"
+
+# a lock that never frees: say so instead of writing without it
+mkdir "$LK_LOCK"
+before=$(h note show)
+out=$(lk busy "unlocked write"); rc=$?
+check "note lock: giving up is an error" 1 "$rc"
+check "note lock: giving up says the note was not saved" 0 "$(has "$out" 'NOT saved')"
+check "note lock: giving up leaves the notes alone" "$before" "$(h note show)"
+check "note lock: giving up leaves the holder's lock" yes "$([ -d "$LK_LOCK" ] && echo yes || echo no)"
+rm -rf "$LK_LOCK"
+check "note lock: nothing left behind" "" "$(find "$gd/notes" -name '.*' ! -name notes)"
+h note clear >/dev/null
+
 longdir=$(printf 'd%.0s' $(seq 1 150))
 mkdir -p "$longdir"
 for i in 1 2 3 4 5 6 7 8; do echo x >"$longdir/f$i.txt"; done

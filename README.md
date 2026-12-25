@@ -1,114 +1,81 @@
 # ultron
 
-A personal layer on top of Claude Code covering the full SDLC.
+ultron is a [Claude Code](https://code.claude.com/docs/en/overview) plugin that gives Claude a consistent way to take a change from idea to production, and guardrails that catch common mistakes along the way.
 
-| Phase | Command | Skill / agent |
-|---|---|---|
-| Setup | /ultron:init | init (detects commands, writes .ultron/project.md) |
-| Requirements | /ultron:discover | discover |
-| Design | /ultron:design | design, architect |
-| Planning | /ultron:plan | plan, planner |
-| Implementation | (auto) | tdd, post-edit formatter |
-| Testing | /ultron:test | test, tester |
-| Debugging | /ultron:debug | debug, debugger |
-| Security | /ultron:secure | security, security-reviewer |
-| Docs | /ultron:docs | docs |
-| Pre-merge gate | /ultron:ship | verify + tester + security + docs + reviewer + remember |
-| Commit / PR | /ultron:pr | pr (never merges) |
-| Release | /ultron:release | release |
-| Deploy | /ultron:deploy | deploy (approval required) |
-| Operate | /ultron:incident | incident, postmortems |
-| Maintain | /ultron:maintain | maintain |
-| Where am I? | /ultron:lifecycle | |
+It adds three things:
 
-## Agents and models
-| Agent | Model | Why |
-|---|---|---|
-| planner, tester | sonnet | mostly reading code and running commands |
-| reviewer, security-reviewer, architect, debugger | inherit | judgment-heavy: follow the session's model |
+- **Commands for each phase of the work**, from requirements (`/ultron:discover`) through planning, review and pull request to release and incidents.
+- **Guardrails that run as hooks.** They block common destructive shell commands and pushes to `main`, ask you before other pushes and publishes, stop likely secrets from being written, and remind Claude to run your checks before it finishes.
+- **Project memory in your repo.** A small `.ultron/` folder holds your build and test commands, requirements, decisions and lessons. Commands and recent lessons are loaded into each new session.
 
-Override per run with `CLAUDE_CODE_SUBAGENT_MODEL`, or fork the repo and edit the `model:` line in `agents/*.md`.
+The guardrails are a safety net, not a security boundary. [What they do not catch](docs/hooks.md#limits) is worth reading before you rely on them.
 
-## Install
-In Claude Code:
+## Quick start
 
-    /plugin marketplace add Nchandra679/ultron
-    /plugin install ultron@ultron
+You need Claude Code, `git`, `bash` and [`jq`](https://jqlang.org/download/). Without `jq` the hooks turn themselves off. ultron is tested on Linux and developed on macOS; Windows is untested. To open pull requests from Claude you will usually also want the [GitHub CLI](https://cli.github.com/), signed in.
 
-Optional but recommended: the always-on rules (plugins can't ship rules):
+**1. Install the plugin.** In Claude Code:
 
-    git clone https://github.com/Nchandra679/ultron.git
-    cd ultron && ./install.sh    # copies rules to ~/.claude/rules/ultron
+```
+/plugin marketplace add Nchandra679/ultron
+/plugin install ultron@ultron
+/reload-plugins
+```
 
-Requires `jq` for the hooks. Formatter hook uses prettier/ruff/gofmt if installed.
+**2. Set up a repo.** Open Claude Code in a git repository and run:
 
-## Updating
-    /plugin marketplace update ultron
-    /plugin update ultron@ultron
+```
+/ultron:init
+```
 
-Then restart Claude Code (plugins load at session start). Rules are not part of the plugin:
-`git pull` your clone and re-run `./install.sh` to refresh them. See CHANGELOG.md for what changed.
-Local edits inside the installed plugin copy are overwritten on update; fork the repo to customize.
+Claude finds your build, lint and test commands, asks you to confirm them, and writes `.ultron/project.md`. Several guardrails only run in repos that have this file.
 
-## Contributing / releasing
-Any change to skills, agents, commands, hooks, or scripts must bump `version` in
-`.claude-plugin/plugin.json` and add a CHANGELOG entry. CI enforces the bump on pull requests.
-Tag releases as `v<version>`.
+**3. Make a change.** On a new branch, describe it to the plan command. For example:
 
-## Per-repo setup
-Run `/ultron:init`. It detects build/test/lint/deploy commands from your repo, asks you to confirm them,
-and writes `.ultron/project.md` (from `templates/project.md`). That file is loaded into every session
-automatically (SessionStart hook), so keep it short and free of secrets.
+```
+/ultron:plan add rate limiting to the login endpoint
+```
 
-Artifacts are written to `.ultron/` from the templates in `templates/`:
+Claude reads the code, presents a plan and waits for your approval. Once the change is written, run `/ultron:ship` to check it and `/ultron:pr` to open a pull request.
 
-| Path | Written by | Naming |
-|---|---|---|
-| `requirements/<slug>.md` | discover | short hyphenated slug, `status: draft` then `approved` |
-| `adr/NNNN-<slug>.md` | design | next free 4-digit number; supersede, don't edit history |
-| `postmortems/YYYY-MM-DD-<slug>.md` | incident | date of the incident |
-| `runbooks/<slug>.md` | incident | one per recurring failure |
-| `debt.md`, `memory.md` | maintain, remember | single files |
+[Getting started](docs/getting-started.md) walks through these steps, including the prompts you will see and the optional always-on rules.
 
-Files link to each other through the `related:` front matter. Suggested git policy: commit all of `.ultron/`
-except `memory.md` (`/ultron:init` offers to add that to `.gitignore`).
+## Commands
 
-## Hooks
-- guard-bash: blocks destructive commands (recursive delete of root/home/system dirs, any force push,
-  push to main/master including `HEAD:main` and a bare `git push` while on main, `--mirror`/`--all`,
-  hard reset to a remote ref, namespace delete, terraform/tofu destroy, DROP via psql/mysql/sqlite3,
-  piping curl/wget to a shell). It splits the command into segments and words, so text that is only
-  quoted, echoed, in a heredoc or in a comment does not trigger it, and it looks inside `bash -c` and `eval`.
-  It is a safety net, not a security boundary: variables, aliases and scripts can still get around it.
-- session-start: loads `.ultron/project.md` into the session (empty lines stripped, capped at 3000 bytes);
-  suggests `/ultron:init` (on startup only) when the file is missing or still the empty template
-- post-edit: runs prettier/ruff/gofmt if installed
-- secret-scan: blocks writes that contain likely secrets (cloud/provider keys, private keys, JWTs,
-  `password = "..."` style assignments). It runs before the write and again on the saved file.
-  Placeholders such as `YOUR_KEY` and env lookups are ignored.
-- guard-bash also prompts (does not block) before push, PR create/merge, tag, publish, deploy and `--no-verify`
-  commands; the prompt lists stale gates.
-- gate.sh: gate state per exact code version (verify, review, security) in `.git/ultron/`, plus the Stop hook
-  that blocks finishing while edited code is unverified. `gate.sh status` shows it; `gate.sh run verify`
-  runs the build/lint/test commands from `.ultron/project.md`. Active only in repos with that file.
-- route: a one-line hint toward the `pr`, `maintain`, `debug`, `plan` or `discover` skill when the message clearly
-  looks like one (keyword match; `ULTRON_ROUTER=off` disables). Only in repos with `.ultron/project.md`.
-- recall: at session start, loads the most relevant and recent lessons from `.ultron/memory.md` (1500 bytes; entries
-  matching the branch or changed files first). `ULTRON_MEMORY=off` disables.
-- handoff: before a context compaction, saves branch, uncommitted files, gate state, plan approval and the session's
-  `handoff.sh note` lines to `.git/ultron/handoff.<session_id>.md` (per session and branch); session-start restores them afterwards (`ULTRON_HANDOFF=off` disables).
-- test-guard: asks before a test file edit adds a skip/only/xfail marker or removes assertions or test cases.
-- optional `require-plan: on` in `.ultron/project.md`: edits prompt until a plan is approved for the branch.
-Set HARNESS_HOOK_PROFILE=off to disable hooks; ULTRON_GATES=off, ULTRON_TEST_GUARD=off disable one each.
+You do not have to use every phase. For a small fix, `/ultron:debug` and `/ultron:pr` may be all you need. If you are unsure where you are, run `/ultron:lifecycle`.
 
-## Tests
-    bash tests/run.sh    # needs jq; CI runs it too
+| When you want to | Run |
+|---|---|
+| Set up ultron in a repo | `/ultron:init` |
+| See which phase you are in and what comes next | `/ultron:lifecycle` |
+| Turn an idea into testable requirements | `/ultron:discover` |
+| Compare approaches and record the decision | `/ultron:design` |
+| Plan a change before any code is written | `/ultron:plan` |
+| Find and fill test gaps | `/ultron:test` |
+| Find the cause of a bug and fix it with a regression test | `/ultron:debug` |
+| Review the current changes for security problems | `/ultron:secure` |
+| Update docs to match the current changes | `/ultron:docs` |
+| Run every pre-merge check in one go | `/ultron:ship` |
+| Commit and open a pull request (never merges) | `/ultron:pr` |
+| Prepare a version, changelog and release notes | `/ultron:release` |
+| Deploy with checks and a rollback plan | `/ultron:deploy` |
+| Handle an outage or write a postmortem | `/ultron:incident` |
+| Upgrade dependencies, refactor or triage debt | `/ultron:maintain` |
 
-`evals/` holds 15 scenario evals for the skills, run with `claude plugin eval` (spends API credit; see
-`evals/README.md`). `tests/evals.test.sh` checks their structure offline.
+Most commands start a *skill*, a set of instructions for that kind of work. Claude can also pick up the matching skill when you ask in plain words, but it does not always do so. Use the command when you want to be sure.
 
-Guard behaviour lives in `tests/guard-bash.cases` (`allow` or `block`, a tab, then the command). Add a line
-there when you fix a bypass or a false positive.
+## Documentation
 
-## Safety
-Push, merge, tag, publish, and deploy always require explicit approval.
+| Read this | For |
+|---|---|
+| [Getting started](docs/getting-started.md) | Your first change with ultron, step by step |
+| [Commands, skills and agents](docs/commands.md) | What each command does, what it writes and where it stops for approval |
+| [Hooks and guardrails](docs/hooks.md) | What is blocked, what prompts you, what is added to the session, and the limits |
+| [Configuration](docs/configuration.md) | `.ultron/project.md`, environment variables, rules and models |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems, turning things off, updating and uninstalling |
+| [Contributing](CONTRIBUTING.md) | Tests, evals, versioning and releases |
+| [Changelog](CHANGELOG.md) | What changed in each version |
+
+## License
+
+[MIT](LICENSE)

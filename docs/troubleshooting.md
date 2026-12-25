@@ -34,7 +34,7 @@ If the command is harmless and should not have been blocked, please [open an iss
 
 ## Too many prompts
 
-Prompts for pushes, tags, publishing and deploys come from the [shell command guard](hooks.md#prompts-you), and have no separate switch. For test file prompts, set `ULTRON_TEST_GUARD=off`. If every code edit prompts, `require-plan` is on: approve a plan for the branch, or remove the setting from `.ultron/project.md`.
+Prompts for pushes, tags, pull request and issue changes, destructive SQL, publishing and deploys come from the [shell command guard](hooks.md#prompts-you), and have no separate switch. For test file prompts, set `ULTRON_TEST_GUARD=off`. If every code edit prompts, `require-plan` is on: approve a plan for the branch, or remove the setting from `.ultron/project.md`.
 
 ## Claude keeps being told to run verify
 

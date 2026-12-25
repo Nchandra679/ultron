@@ -61,10 +61,18 @@ When the guard recognises one of these, Claude cannot run it. If you want it to 
 | Kind | Commands |
 |---|---|
 | Git | Any other `git push`, creating or deleting a tag, `git commit --no-verify`, `git clean -f` |
-| GitHub CLI | `gh pr create`, `gh pr merge`, `gh release create`, `edit` or `delete`, `gh repo delete` |
+| Pull requests | `gh pr create`, `merge`, `review`, `comment`, `close`, `reopen`, `edit`, `ready`, `lock`, `unlock`, `revert` or `update-branch` |
+| Issues | `gh issue create`, `comment`, `close`, `reopen`, `edit`, `delete`, `lock`, `unlock`, `pin`, `unpin`, `transfer` or `develop`; `gh issue artifact create`, `edit` or `delete` |
+| GitHub API | `gh api` when it would write: any method other than `GET` or `HEAD`, or fields or `--input` with no method (`gh` then uses `POST`). `gh api graphql` with a mutation, or with a query the guard cannot read, such as one from a file, variable or `$(...)`. A method override header |
+| Other GitHub CLI | `gh release create`, `edit` or `delete`, `gh repo delete` |
+| Destructive SQL | With `psql`, `mysql`, `mariadb` or `sqlite3`: dropping a column (with or without the word `COLUMN`), constraint, index, view or anything else not [blocked](#blocked); `TRUNCATE`; `DELETE` or `UPDATE` with no `WHERE`, or with one that starts with `TRUE` or a number, such as `WHERE 1=1` |
 | Publishing | `publish` with `npm`, `pnpm`, `yarn`, `bun`, `cargo` or `poetry`; `twine upload`, `gem push`, `docker push` |
 | Deploying | `terraform apply` (also `tofu`, `terragrunt`); `kubectl apply`, `rollout`, `replace`, `patch` or `scale` (also `oc`); `helm upgrade`, `install`, `rollback` or `uninstall`; `fly deploy`; `vercel` or `netlify` with `--prod` |
 | ultron's own records | `gate.sh trust`, `gate.sh pass`, `gate.sh plan approve` or `skip`, and commands that mention the `ultron` folder of a git directory. For `trust`, the prompt lists the commands you are approving, or warns you if the id given does not match them |
+
+The SQL can be an argument, piped in, a here-string or a heredoc. A `DROP TABLE` in a heredoc prompts; as an argument, piped in or in a here-string it is blocked. For the prompts, words inside SQL strings, comments and quoted names do not count, nor does the body of a `CREATE FUNCTION` or a plain `EXPLAIN`. The older block on `DROP TABLE`, `DATABASE` and `SCHEMA` is a plain text match, so it also fires on those words inside a string.
+
+Reads stay silent, such as `gh pr view`, `gh pr diff`, `gh pr checks`, `gh api` with `GET` (`--paginate` included), GraphQL queries, `SELECT`, and `DELETE` or `UPDATE` with a real `WHERE`. These prompts are a second layer: the `review-pr` and `migrate` skills still ask for your approval themselves.
 
 Deploys through `npm run`, `make` or a script are not recognised. See [Limits](#limits).
 
@@ -214,9 +222,13 @@ In particular:
 - **Some launchers hide the command they start.** `npx vercel --prod`, `python -m twine upload` and `xargs git push` do not prompt. Others, such as `sudo`, `env` and `timeout`, are seen through.
 - **Only some ways of running a download are blocked.** `sh <(curl ...)`, `source <(curl ...)` and `curl ... | python3` run with no block or prompt.
 - **Options before the subcommand can hide it.** `helm -n prod upgrade app` and `npm --prefix app publish` do not prompt.
-- **SQL from a file or heredoc is not read**, such as `psql < drop.sql`.
+- **SQL that is not in the command text is not read**: files (`psql -f drop.sql`, `psql < drop.sql`, `cat drop.sql | psql`, `sqlite3 db ".read drop.sql"`), shell variables (`psql -c "$SQL"`), dynamic SQL inside a string (`EXECUTE 'DROP ...'`), migration tools and scripts.
+- **Only `psql`, `mysql`, `mariadb` and `sqlite3` are checked for SQL, and only when run directly.** `docker exec db psql ...`, `kubectl exec`, `ssh`, `mongosh` (apart from `DROP`), `pgcli` and other clients do not prompt. Nor is SQL printed by a loop or a `{ ...; }` group and piped in, SQL built by `awk`, SQL from `<(...)`, or anything after a backtick substitution. `MERGE ... THEN DELETE` and `CREATE OR REPLACE TABLE` do not prompt.
+- **Some harmless SQL prompts.** A trigger or procedure body with several statements can, because only its first one is recognised as part of the definition.
+- **A `WHERE` is not judged beyond its first word.** `DELETE FROM users WHERE id > 0` runs with no prompt.
+- **Commands inside an unquoted heredoc are not read.** In `cat <<EOF`, the shell runs a `$(...)` in the body; the guard does not look at it.
 - **Only `main` and `master` are protected.** If your default branch has another name, a push to it prompts like any other.
-- **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
+- **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs, and `gh` commands that write to something other than a pull request, issue or release (`gh run rerun`, `gh workflow run`, `gh label`, `gh secret set`) run without an ultron prompt. Nor do `gh` aliases and extensions, `curl` calls to the GitHub API, or `gh api` with its flags in a variable or after a backtick substitution.
 - **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter, fast checks and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
 - **A work tree with no `.git` entry is not supported**, such as one set only through `core.worktree` (unless `GIT_DIR` is set). The gates do nothing there, and `gate.sh` says it is not in a git repository.

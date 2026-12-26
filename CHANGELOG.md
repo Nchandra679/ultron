@@ -13,6 +13,7 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ### Fixed
 - `scripts/guard-bash.sh` no longer misses a command, for blocks as well as prompts, in these forms: after a `|` at the end of a line, after a `$'...'` string with an escaped quote, behind wrapper options that take a value (`sudo -iu postgres ...`, `timeout -s KILL 5 ...`, `command -p ...`), after a leading redirection, or around an unquoted `$(...)` (`echo "DROP TABLE t" | PGPASSWORD=$(cat pw) psql`).
+- `scripts/guard-bash.sh` no longer stops with an error, letting the command through, on a substitution inside another in double quotes, such as `echo "in $(basename "$(pwd)")" && git push -f`.
 
 ### Changed
 - The guard's prompt ends with "standards: outward-facing and destructive actions need it".

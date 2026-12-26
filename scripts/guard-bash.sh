@@ -342,7 +342,7 @@ check_gh() {
   case "$GH_CMD $GH_SUB" in
     "api "*)
       # A command cut at an unquoted $(...) is checked when the rest of it is known (see analyze).
-      [ "${PARTIAL:-0}" -eq 1 ] && return 0
+      [ "${PARTIAL:-0}" -gt 0 ] && return 0
       local -a rest=()
       local a cut=0
       for a in "$@"; do
@@ -360,7 +360,7 @@ check_gh() {
       ;;
     "issue artifact") case "$GH_NEXT" in create | delete | edit) ask "gh issue artifact $GH_NEXT (writes to an issue on GitHub)" ;; esac ;;
     "issue develop")
-      [ "${PARTIAL:-0}" -eq 1 ] && return 0
+      [ "${PARTIAL:-0}" -gt 0 ] && return 0
       local d list=0
       for d in "$@"; do case "$d" in --list | -l) list=1 ;; esac; done
       [ $list -eq 1 ] || ask "gh issue develop (creates a branch on GitHub)"
@@ -680,7 +680,10 @@ check_segment() {
   local sep=$1 pcmd=$2 ptext=$3 depth=$4
   shift 4
   local -a w=("$@")
-  local i=0 n=${#w[@]} word kw=0 vals pre
+  local i=0 n=${#w[@]} word kw=0 vals pre max=3
+  # The first part of a command cut at $(...) is checked again as part of the whole. Not opening
+  # eval and bash -c twice keeps many substitutions from taking exponential time.
+  [ "${PARTIAL:-0}" -eq 1 ] && max=0
   CS_CMD=''
   CS_TEXT="${w[*]}"
 
@@ -710,11 +713,13 @@ check_segment() {
               pre=${pre%%[$vals]*}
               if [ $((${#pre} + 2)) -eq ${#w[$i]} ]; then i=$((i + 2)); else i=$((i + 1)); fi
               ;;
-            - | [A-Za-z_]*=* | [0-9]*) i=$((i + 1)) ;;
+            - | [A-Za-z_]*=* | [0-9]* | '$()' | '$()'*=*) i=$((i + 1)) ;;
             *) break ;;
           esac
         done
         ;;
+      # A $(...) before the command (analyze leaves `$()`) may be a wrapper, assignments or nothing.
+      *'$()' | '$()'*=*) i=$((i + 1)) ;;
       *)
         is_redir "$word" || break
         i=$((i + 1 + REDIR_SKIP))
@@ -724,6 +729,7 @@ check_segment() {
   [ $i -ge $n ] && return 0
 
   local name=${w[$i]##*/} ka
+  name=${name##*'$()'}
   local -a args=("${w[@]:$((i + 1))}")
   CS_CMD=$name
 
@@ -834,17 +840,17 @@ check_segment() {
       if [ -n "$script" ]; then
         printf '%s' "$script" | grep -Eq '(\$\(|`)[[:space:]]*(curl|wget)' \
           && block "running downloaded code via $name -c"
-        [ "$depth" -lt 3 ] && analyze_sub "$script" $((depth + 1))
+        [ "$depth" -lt "$max" ] && analyze_sub "$script" $((depth + 1))
       fi
       # herestring fed to the shell: bash <<< "rm -rf /"
       k=0
       while [ $((k + 1)) -lt "$an" ]; do
-        [ "${args[$k]}" = '<<<' ] && [ "$depth" -lt 3 ] && analyze_sub "${args[$((k + 1))]}" $((depth + 1))
+        [ "${args[$k]}" = '<<<' ] && [ "$depth" -lt "$max" ] && analyze_sub "${args[$((k + 1))]}" $((depth + 1))
         k=$((k + 1))
       done
       ;;
     eval)
-      [ "$depth" -lt 3 ] && analyze "${args[*]}" $((depth + 1))
+      [ "$depth" -lt "$max" ] && analyze "${args[*]}" $((depth + 1))
       ;;
   esac
   return 0
@@ -870,7 +876,12 @@ analyze() {
   # in these stacks and put back after the ")", so the command is then checked as a whole. sub_text
   # and sub_dl are what the last command inside it printed (its words, and 1 for a download), which
   # becomes part of the outer command.
-  local -a o_words=() o_sep=() o_cmd=() o_text=() o_pipe=() o_id=() o_sub=() o_dl=()
+  local -a o_words=() o_sep=() o_cmd=() o_text=() o_pipe=() o_id=() o_sub=() o_dl=() o_delims=()
+  # The text after a ")" is also checked by itself, for commands behind a program the guard does not
+  # know (`docker exec $(...) psql ...`). tail_from: index of its first word, or -1. tail_cut: what
+  # that word held before the ")". tail_cmd: the command found there.
+  local tail_from=-1 tail_cut='' tail_cmd=''
+  # PARTIAL: 1 while the first part of a cut command is checked, 2 for text after an earlier ")".
   local saved PARTIAL=0 sub_text='' sub_dl=0 prev_dl=0 top
 
   flush_word() {
@@ -892,9 +903,25 @@ analyze() {
       esac
     done
   }
+  check_tail() {
+    local cwd_before=$GUARD_CWD
+    local -a tail
+    tail_cmd=''
+    [ $tail_from -ge 0 ] || return 0
+    tail=("${words[@]:$tail_from}")
+    tail_from=-1
+    tail[0]=${tail[0]#"$tail_cut"}
+    [ -n "${tail[0]}" ] || tail=("${tail[@]:1}")
+    [ ${#tail[@]} -gt 0 ] || return 0
+    check_segment ';' '' '' "$depth" "${tail[@]}"
+    GUARD_CWD=$cwd_before
+    tail_cmd=$CS_CMD
+    case "$tail_cmd" in curl | wget) sub_dl=1 ;; esac
+  }
   end_segment() {
     flush_word
     if [ ${#words[@]} -gt 0 ]; then
+      check_tail
       check_segment "$prev_sep" "$prev_cmd" "$prev_text" "$depth" "${words[@]}"
       prev_cmd=$CS_CMD
       prev_text=$CS_TEXT${sub_text:+ $sub_text}
@@ -931,6 +958,8 @@ analyze() {
     local cwd_before=$GUARD_CWD
     flush_word
     printf -v saved '%s\036' "${words[@]}"
+    PARTIAL=2
+    check_tail
     PARTIAL=1
     check_segment "$prev_sep" "$prev_cmd" "$prev_text" "$depth" "${words[@]}"
     PARTIAL=0
@@ -942,6 +971,7 @@ analyze() {
     o_id+=("$pipe_id")
     o_sub+=("$sub_text")
     o_dl+=("$sub_dl")
+    o_delims+=("${#delims[@]}")
     pipe_next=$((pipe_next + 1))
     pipe_id=$pipe_next
     prev_sep=';' prev_cmd='' prev_text='' prev_dl=0 pipe_words='' sub_text='' sub_dl=0
@@ -958,12 +988,18 @@ analyze() {
     prev_text=${o_text[$top]}
     pipe_words=${o_pipe[$top]}
     pipe_id=${o_id[$top]}
-    unset "o_sep[$top]" "o_cmd[$top]" "o_text[$top]" "o_pipe[$top]" "o_id[$top]" "o_sub[$top]" "o_dl[$top]"
+    # A heredoc opened inside and still waiting for its body ends at the ")": the next lines are commands.
+    while [ ${#delims[@]} -gt "${o_delims[$top]}" ]; do
+      unset "delims[${#delims[@]} - 1]" "delim_raw[${#delim_raw[@]} - 1]" "delim_pipe[${#delim_pipe[@]} - 1]"
+    done
+    unset "o_delims[$top]" "o_sep[$top]" "o_cmd[$top]" "o_text[$top]" "o_pipe[$top]" "o_id[$top]" "o_sub[$top]" "o_dl[$top]"
     IFS=$'\036' read -r -d '' -a words <<<"$1"
     unset "words[${#words[@]} - 1]" # the newline that <<< adds
     cur="${words[${#words[@]} - 1]}()"
     unset "words[${#words[@]} - 1]"
     inword=1
+    tail_from=${#words[@]}
+    tail_cut=$cur
   }
   # Skip heredoc bodies (they are data) unless the receiving command is a shell, in which
   # case the body is analyzed as commands, or a SQL client, in which case it is read as SQL. A body with no terminating delimiter is not
@@ -971,6 +1007,7 @@ analyze() {
   skip_heredocs() {
     local d rest line stripped body found start to_shell=0 k=0 client
     case "$prev_cmd" in sh | bash | zsh | dash | ksh) to_shell=1 ;; esac
+    case "$tail_cmd" in sh | bash | zsh | dash | ksh) to_shell=1 ;; esac
     for d in "${delims[@]}"; do
       start=$i
       body=''
@@ -1012,7 +1049,7 @@ analyze() {
   analyze_dq_subst() {
     # Scans by jumping to the next interesting character instead of walking every character:
     # bash 3.2 copies the whole string for each ${s:i:1}, which made long commands very slow.
-    local open=$1 t off step pre adv ch qq='' dp=1 body start
+    local open=$1 t off step pre adv ch qq='' dp=1 body start end
     SUBST_END=$n
     if [ "$open" = '`' ]; then
       start=$((i + 1))
@@ -1057,7 +1094,10 @@ analyze() {
       t=${t:$step}
     done
     body=${s:$start:$((SUBST_END - start))}
+    # a substitution inside this one sets SUBST_END too
+    end=$SUBST_END
     [ "$depth" -lt 3 ] && analyze_sub "$body" $((depth + 1))
+    SUBST_END=$end
   }
 
   # Characters that need individual handling outside quotes; everything else is consumed
@@ -1201,6 +1241,7 @@ analyze() {
           ;;
         ')')
           end_segment ';'
+          [ "$prev_dl" -eq 1 ] && prev_cmd=curl # `(echo $(curl ...)) | sh`
           if [ $patt -eq 1 ]; then
             patt=0
           elif [ ${#dirs[@]} -gt 0 ]; then
@@ -1211,7 +1252,10 @@ analyze() {
             [ -n "$saved" ] && resume_segment "$saved"
           fi
           ;;
-        '`') end_segment ';' ;;
+        '`')
+          end_segment ';'
+          [ "$prev_dl" -eq 1 ] && prev_cmd=curl
+          ;;
         '#')
           if [ $inword -eq 0 ]; then
             # comment: skip to the end of the line (i stops on the last comment character)
@@ -1258,6 +1302,15 @@ analyze() {
     i=$((i + 1))
   done
   end_segment ';'
+  # A "$(" whose ")" was not found (a case pattern or comment can hide it): check the cut commands too.
+  while [ ${#o_words[@]} -gt 0 ]; do
+    saved=${o_words[${#o_words[@]} - 1]}
+    GUARD_CWD=${dirs[${#dirs[@]} - 1]} # a `cd` inside ends with it
+    unset "o_words[${#o_words[@]} - 1]" "dirs[${#dirs[@]} - 1]"
+    [ -n "$saved" ] || continue
+    resume_segment "$saved"
+    end_segment ';'
+  done
 }
 
 analyze "$cmd" 0

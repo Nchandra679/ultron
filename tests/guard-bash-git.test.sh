@@ -42,6 +42,11 @@ check "feature cwd, then cd main && push blocked" 2 "$(exit_code "$feat" "if tru
 check "main cwd, { cd feature && push; } allowed" 0 "$(exit_code "$main" "{ cd $feat && git push; }")"
 check "main cwd, cd to a dir made by the command still only asks" 0 "$(exit_code "$main" 'git worktree add ../wt && cd ../wt && git push')"
 
+# a cd inside $(...) ends with it, also when its ")" is hidden by a case pattern
+check "main cwd, cd feature in a cut command, push blocked" 2 "$(exit_code "$main" "x=\"\$(eval git push \$(cd $feat; case q in w) a;; esac))\"")"
+check "feature cwd, cd main in a cut command, push allowed" 0 "$(exit_code "$feat" "x=\"\$(eval git push \$(cd $main; case q in w) a;; esac))\"")"
+check "main cwd, push with cd feature in \$(...) blocked" 2 "$(exit_code "$main" "git push \$(cd $feat; echo)")"
+
 # a cd in a subshell ends with it; the ")" of a case pattern does not end the subshell
 check "main cwd, (cd feature); push blocked" 2 "$(exit_code "$main" "(cd $feat); git push")"
 check "feature cwd, (cd main); push allowed" 0 "$(exit_code "$feat" "(cd $main); git push")"

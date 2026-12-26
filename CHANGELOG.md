@@ -5,6 +5,20 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.13.2]
+
+### Added
+- `scripts/guard-bash.sh` asks before writing to a pull request or issue: `gh pr review`, `comment`, `close`, `edit` and the other writing subcommands, the same for `gh issue`, and `gh api` with a writing method. It follows `gh`'s own rules: fields or `--input` mean `POST` unless a method is given, flags can come in any form or position, and a GraphQL mutation asks while a query does not. Reads stay silent.
+- `scripts/guard-bash.sh` asks before SQL that drops or empties something in `psql`, `mysql`, `mariadb` and `sqlite3`: `DROP COLUMN` (also without the word `COLUMN`), `DROP CONSTRAINT`, `DROP INDEX` and any other drop that is not already blocked, `TRUNCATE`, and `DELETE` or `UPDATE` without a `WHERE`. It reads arguments, pipes, here-strings and heredocs, and skips strings and comments by each engine's rules. SQL in files is still not read; see the limits in `docs/hooks.md`.
+
+### Fixed
+- `scripts/guard-bash.sh` no longer misses a command, for blocks as well as prompts, in these forms: after a `|` at the end of a line, after a `$'...'` string with an escaped quote, behind wrapper options that take a value (`sudo -iu postgres ...`, `timeout -s KILL 5 ...`, `command -p ...`), after a leading redirection, or around an unquoted `$(...)` (`echo "DROP TABLE t" | PGPASSWORD=$(cat pw) psql`).
+- `scripts/guard-bash.sh` no longer stops with an error, letting the command through, on a substitution inside another in double quotes, such as `echo "in $(basename "$(pwd)")" && git push -f`.
+
+### Changed
+- The guard's prompt ends with "standards: outward-facing and destructive actions need it".
+- `migrate` and `review-pr` say what the guard now catches, and that its prompt does not replace their own question.
+
 ## [0.13.0]
 
 ### Added

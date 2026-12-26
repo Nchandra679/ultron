@@ -2,6 +2,8 @@
 
 Bug reports and pull requests are welcome. For a guard problem, include the exact command and whether it should have been allowed, prompted or blocked.
 
+Report security problems privately, as described in the [security policy](SECURITY.md). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Layout
 
 | Path | Contents |

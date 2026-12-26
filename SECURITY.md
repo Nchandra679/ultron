@@ -17,10 +17,10 @@ request.**
 
 Report it privately in one of these ways:
 
-- On GitHub, open the
-  [Security tab](https://github.com/Nchandra679/ultron/security) and choose
-  **Report a vulnerability**.
-- If you do not see that button, email nickeelchandra@gmail.com with "ultron
+- On GitHub, fill in the
+  [private report form](https://github.com/Nchandra679/ultron/security/advisories/new).
+  You need to be signed in.
+- If you cannot use the form, email nickeelchandra@gmail.com with "ultron
   security" in the subject.
 
 Please include:
@@ -48,6 +48,13 @@ Examples of problems to report privately:
 - ultron exposing a secret, for example in its output or in `.ultron/`
 - `install.sh` or a script writing or deleting files outside the places it
   should
+
+Two behaviours are already documented, so they are not new reports:
+
+- [Prettier loads the repo's own config](docs/hooks.md#formatter), which can
+  contain code, and formatters run without asking you.
+- [Approval covers the command text only](docs/hooks.md#fast-checks), not later
+  changes to a script that the command calls.
 
 ## What to report as a normal issue
 

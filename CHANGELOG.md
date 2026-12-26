@@ -5,6 +5,17 @@ Bump `version` in `.claude-plugin/plugin.json` for every change to skills, agent
 
 ## [Unreleased]
 
+## [0.13.1]
+
+### Security
+- A cloned repo could contain a folder that git takes for a bare repository, with a config that starts a program. A session started inside that folder ran it at session start, and again before compaction, without any approval. `session-start.sh`, `recall.sh` and `handoff.sh` were affected. `route.sh` ran nothing but trusted the folder's `.ultron/project.md`. All of them, and `gate.sh`, now find the repo by its `.git` entry through the new `scripts/safe-git.sh`, so a session in such a folder uses the real repo around it.
+- These scripts run git without `core.fsmonitor`, git hooks, pagers and lazy fetching. Filters such as Git LFS still run. `gate.sh` turned the file system monitor off with `false`, which git before 2.36 runs as a command; it now uses an empty value.
+
+### Changed
+- Session start, handoff and routing hints do nothing in a work tree that has no `.git` entry of its own, such as one set only through `core.worktree` or `GIT_WORK_TREE` (unless `GIT_DIR` is set), as the gates already did.
+- A renamed file counts as two uncommitted files in the status line and the handoff, so that the count also works in a partial clone.
+- `docs/hooks.md` describes what is and is not covered, including that a global prettier can run code from the repo.
+
 ## [0.13.0]
 
 ### Added

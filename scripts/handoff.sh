@@ -22,6 +22,7 @@
 #   hook-precompact              PreCompact: save, print nothing
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$SCRIPT_DIR/safe-git.sh" || exit 1
 MAX_AGE=3600 # a handoff older than this is not re-injected
 MAX_BYTES=2500
 MAX_NOTES=15
@@ -34,11 +35,11 @@ die() {
 
 # setup <dir>: ROOT and GD for a repo that has been through /ultron:init.
 setup() {
-  ROOT=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  find_repo "$1" || return 1
   [ "${ULTRON_HANDOFF:-on}" = off ] && return 1
   [ -f "$ROOT/.ultron/project.md" ] || return 1
   { [ -L "$ROOT/.ultron" ] || [ -L "$ROOT/.ultron/project.md" ]; } && return 1
-  GD=$(git -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null)/ultron
+  GD=$GITDIR/ultron
   return 0
 }
 
@@ -52,12 +53,12 @@ one_line() {
 
 # plan_key matches gate.sh's plan file name. branch_key is for notes and the handoff: it adds a
 # checksum when sanitising changed the name, so feature/x and feature_x (or two detached HEADs) do not share.
-plan_key() { safe_key "$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)"; }
+plan_key() { safe_key "$(sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)"; }
 branch_key() {
   local b k
-  b=$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
+  b=$(sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
   if [ -z "$b" ]; then
-    printf 'detached-%s' "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo none)"
+    printf 'detached-%s' "$(sgit -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo none)"
     return
   fi
   k=$(safe_key "$b")
@@ -110,7 +111,7 @@ plain() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._/@+-]+$'; }
 
 build() { # build <trigger>
   local trigger=${1:-manual} branch label dirty names shown n=0 f ahead=0 base b gates plan kind pnote nf head budget
-  branch=$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
+  branch=$(sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
   if [ -z "$branch" ]; then
     label='detached HEAD'
   elif plain "$branch"; then
@@ -119,7 +120,7 @@ build() { # build <trigger>
     label='branch (unusual name)'
   fi
 
-  names=$(GIT_OPTIONAL_LOCKS=0 git -C "$ROOT" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//')
+  names=$(GIT_OPTIONAL_LOCKS=0 sgit -C "$ROOT" status --porcelain --no-renames -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//')
   dirty=$(printf '%s' "$names" | grep -c . || true)
   shown=''
   while IFS= read -r f; do
@@ -135,8 +136,8 @@ EOF
   [ "$dirty" -gt 8 ] && shown="$shown (+$((dirty - 8)) more)"
 
   for b in origin/main origin/master main master; do
-    if git -C "$ROOT" rev-parse --verify -q "$b" >/dev/null 2>&1; then
-      ahead=$(git -C "$ROOT" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
+    if sgit -C "$ROOT" rev-parse --verify -q "$b" >/dev/null 2>&1; then
+      ahead=$(sgit -C "$ROOT" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
       base=$b
       break
     fi

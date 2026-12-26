@@ -146,7 +146,7 @@ If the tool is missing, nothing happens. If it fails, Claude sees the error, whi
 
 It formats the whole file and does not check whether your project uses that tool. It also does not look in `node_modules/.bin`, so a copy of prettier installed only in the project is not used.
 
-Formatters run without asking you. Prettier loads the repo's own config, which can contain code, so think twice before editing files in a repo you do not trust with a global prettier installed.
+Formatters run without asking you. Prettier loads the repo's own config. That can be a JavaScript file, or a plain data file that names a plugin inside the repo, and either way code from the repo runs with your privileges. ultron does not prevent this, so think twice before editing files in a repo you do not trust with a global prettier installed.
 
 ## Fast checks
 
@@ -219,5 +219,7 @@ In particular:
 - **Only the listed commands are covered.** For example, `git merge`, `git reset --hard` without a remote, `rm -rf .`, `kubectl delete deployment`, `kubectl delete namespace/foo` (with a slash), most cloud CLIs and `gh api` run without an ultron prompt.
 - **File hooks only see Claude's edit tools.** If Claude changes a file with a shell command such as `sed -i`, the secret scan, test guard, plan requirement, formatter, fast checks and gate check do not run for it.
 - **Prompts depend on Claude Code.** Blocks and prompts are requests to Claude Code, and your permission mode affects how prompts are handled, especially when nobody is there to answer.
-- **A work tree with no `.git` entry is not supported**, such as one set only through `core.worktree` (unless `GIT_DIR` is set). The gates do nothing there, and `gate.sh` says it is not in a git repository.
+- **A work tree with no `.git` entry of its own is not supported**, such as one set only through `core.worktree` or `GIT_WORK_TREE` (unless `GIT_DIR` is set). The gates, session start, handoff and routing hints do nothing there, and `gate.sh` says it is not in a git repository.
+- **Git config is only partly neutralised.** A cloned repo can contain a folder that looks like a git repository, with a config that starts programs. The hooks ignore such a folder and use the real repo around it. They also run git without the file system monitor, git hooks, pagers and fetching. Filters such as Git LFS still run, because results would be wrong without them, and so do git hooks defined in git config on git 2.54 (not later versions). A clone cannot bring either of its own, but a `.git` folder that someone else made, for example from a zip archive, can. This covers ultron's hooks only, not git commands that you, Claude or other tools run in that folder.
+- **A global prettier can run code from the repo** when Claude edits a file it formats. See [Formatter](#formatter).
 - **Without `jq` every hook is off.** You see one warning when a session starts, resumes or is cleared, and Claude is told too (after a compaction, only Claude is reminded). Nothing is repeated on later tool calls.

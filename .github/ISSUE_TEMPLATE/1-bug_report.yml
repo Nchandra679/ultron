@@ -7,7 +7,9 @@ body:
       value: |
         Please check [Troubleshooting](https://github.com/Nchandra679/ultron/blob/main/docs/troubleshooting.md) first. If a guardrail allowed, prompted or blocked the wrong thing, use the **Guardrail problem** form instead.
 
-        Report vulnerabilities [privately](https://github.com/Nchandra679/ultron/security/advisories/new), not here. Leave out real secrets and private code.
+        Report vulnerabilities [privately](https://github.com/Nchandra679/ultron/security/advisories/new), not here. That includes ultron writing or deleting files where it should not. If you are not sure, report it privately; the [security policy](https://github.com/Nchandra679/ultron/blob/main/SECURITY.md) explains the difference.
+
+        Leave out real secrets and private code.
   - type: textarea
     id: what-happened
     attributes:
@@ -29,7 +31,7 @@ body:
     id: ultron-version
     attributes:
       label: ultron version
-      description: Shown by `claude plugin list`.
+      description: Shown by `claude plugin list`. If ultron is not listed, write "not installed" or give the commit you cloned.
     validations:
       required: true
   - type: input
@@ -50,4 +52,4 @@ body:
     id: config
     attributes:
       label: Relevant configuration
-      description: Optional. Parts of `.ultron/project.md`, or any `ULTRON_` or `HARNESS_HOOK_PROFILE` variables you set.
+      description: Optional. Only the relevant lines of `.ultron/project.md`, or any `ULTRON_` or `HARNESS_HOOK_PROFILE` variables you set. Remove secrets, internal URLs and deploy details.

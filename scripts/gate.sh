@@ -33,6 +33,7 @@
 #              commands and exits 2 with their output on failure. ULTRON_FAST_CHECKS=off disables it.
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
+. "$(dirname "$SELF")/safe-git.sh" || exit 1
 REQUIRED="verify review"
 NO_CONFIG="no usable .ultron/project.md in a git repository here (missing, or a symbolic link); run /ultron:init first"
 FAST="lint-fast typecheck" # project.md fields run after every edit
@@ -45,17 +46,16 @@ die() {
 # setup <dir> <any|configured|enabled>: sets ROOT, GD and PM (the text of project.md, read once so
 # that the commands checked against the approval are the ones that run). "configured" also requires
 # .ultron/project.md; "enabled" also requires that gates are not switched off.
-# The .git test: a cloned repo can contain a folder that git takes for a bare repository, with its own
-# ultron/trusted file, and so approve its own commands. Such a folder cannot contain .git.
+# find_repo (safe-git.sh) never picks a folder in a cloned repo that git takes for a bare repository.
+# That could hold its own ultron/trusted file, and so approve its own commands.
 setup() {
-  ROOT=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
-  [ -e "$ROOT/.git" ] || [ -n "${GIT_DIR:-}" ] || return 1
+  find_repo "$1" || return 1
   if [ "$2" != any ]; then
     [ "$2" = enabled ] && [ "${ULTRON_GATES:-on}" = off ] && return 1
     [ -f "$ROOT/.ultron/project.md" ] || return 1
     [ -L "$ROOT/.ultron" ] || [ -L "$ROOT/.ultron/project.md" ] && return 1
   fi
-  GD=$(git -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null)/ultron
+  GD=$GITDIR/ultron
   PM=$(cat "$ROOT/.ultron/project.md" 2>/dev/null | tr -d '\000')
   return 0
 }
@@ -63,18 +63,18 @@ setup() {
 fingerprint() {
   local tmp idx rc
   local -a paths=(. ':(exclude).ultron')
-  idx=$(git -C "$ROOT" rev-parse --absolute-git-dir)/index
+  idx=$GITDIR/index
   tmp=$(mktemp "${TMPDIR:-/tmp}/ultron-idx.XXXXXX") || return 1
   if [ -f "$idx" ]; then cp "$idx" "$tmp"; else rm -f "$tmp"; fi
   # git add fails when a pathspec, even an exclude, names an ignored directory. If .ultron/ itself
   # is ignored, drop it from the temporary index instead; add then skips it as an ignored path.
-  if git -C "$ROOT" check-ignore -q --no-index .ultron 2>/dev/null; then
+  if sgit -C "$ROOT" check-ignore -q --no-index .ultron 2>/dev/null; then
     paths=(.)
-    GIT_INDEX_FILE=$tmp git -C "$ROOT" rm -r -f -q --cached --ignore-unmatch -- .ultron >/dev/null 2>&1 \
+    GIT_INDEX_FILE=$tmp sgit -C "$ROOT" rm -r -f -q --cached --ignore-unmatch -- .ultron >/dev/null 2>&1 \
       || { rm -f "$tmp"; return 1; }
   fi
-  (cd "$ROOT" && GIT_INDEX_FILE=$tmp git add -A -- "${paths[@]}" >/dev/null 2>&1 \
-    && GIT_INDEX_FILE=$tmp git write-tree 2>/dev/null)
+  (cd "$ROOT" && GIT_INDEX_FILE=$tmp sgit add -A -- "${paths[@]}" >/dev/null 2>&1 \
+    && GIT_INDEX_FILE=$tmp sgit write-tree 2>/dev/null)
   rc=$?
   rm -f "$tmp"
   return $rc
@@ -248,7 +248,7 @@ cmd_missing() {
 cmd_plan() {
   setup "$PWD" any || die "not in a git repository"
   local sub=${1:-status} branch key f
-  branch=$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
+  branch=$(sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
   key=$(safe_key "$branch")
   f="$GD/plans/$key"
   case "$sub" in
@@ -305,7 +305,7 @@ hook_plan() {
   [ "$(pvalue require-plan)" = on ] || exit 0
   f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
   case "$f" in */.ultron/* | *.md | *.markdown) exit 0 ;; esac
-  branch=$(git -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
+  branch=$(sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null)
   key=$(safe_key "$branch")
   [ -f "$GD/plans/$key" ] && exit 0
   ask_json "ultron: no approved plan for branch '$key' and require-plan is on in .ultron/project.md. Use /ultron:plan and get it approved (it records '$SELF plan approve'), or approve this edit to continue."
@@ -400,24 +400,20 @@ hook_check() {
   local input f d top rel k c h sid limit out rc failed=0
   input=$(cat)
   # The repo is the one the file is in, which can be another worktree than the session's folder.
-  # That repo's own approval applies. Find it by looking for .git, and start git only from there: a
-  # cloned repo can contain a folder that git takes for a bare repository, whose config runs commands.
+  # That repo's own approval applies.
   f=$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""' 2>/dev/null)
   case "$f" in /*) ;; *) exit 0 ;; esac
   d=$(cd -- "${f%/*}/" 2>/dev/null && pwd -P) || exit 0
   [ -f "$d/${f##*/}" ] || exit 0
-  top=$d
-  while [ ! -e "$top/.git" ]; do
-    [ -n "$top" ] || exit 0
-    top=${top%/*}
-  done
-  setup "${top:-/}" configured || exit 0
-  [ "$ROOT" -ef "${top:-/}" ] || exit 0
+  repo_top "$d" || exit 0
+  setup "$TOP" configured || exit 0
+  top=${TOP%/}
+  [ "$ROOT" -ef "$TOP" ] || exit 0
   [ -z "$(pvalue lint-fast)$(pvalue typecheck)" ] && exit 0
   rel=${d#"$top"}/${f##*/}
   rel=${rel#/}
   case "/$rel" in */.ultron/* | */.git/* | *.md | *.markdown | *.rst) exit 0 ;; esac
-  git -C "$ROOT" -c core.fsmonitor=false check-ignore -q -- "./$rel" 2>/dev/null && exit 0
+  sgit -C "$ROOT" check-ignore -q -- "./$rel" 2>/dev/null && exit 0
   f="$ROOT/$rel"
 
   # Not approved, or no way to tell: run nothing, and say so once per session and set of commands.

@@ -4,7 +4,8 @@
 #   - empty template lines (`- build:`) are stripped; the output is capped at MAX bytes
 #   - if the file is missing or still the empty template, adds a one-line nudge to run /ultron:init,
 #     but only on a fresh `startup` (not on resume, clear or compact)
-#   - silent outside a git repo; ignores a symlinked .ultron or project.md; never fails the session
+#   - silent outside a git repo (found with safe-git.sh); never fails the session
+#   - ignores a symlinked .ultron or project.md
 #   - on startup, resume and compact adds a one-line repo status (branch, uncommitted work, draft
 #     requirements, proposed ADRs, suggested next command) computed from local git and .ultron/ only
 #   - except on resume, adds the most relevant lessons from .ultron/memory.md (see recall.sh)
@@ -30,7 +31,9 @@ cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
 [ -z "$cwd" ] && cwd=$PWD
 source=$(printf '%s' "$input" | jq -r '.source // ""' 2>/dev/null)
 session_id=$(printf '%s' "$input" | jq -r '.session_id // ""' 2>/dev/null)
-root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/safe-git.sh" || exit 0
+find_repo "$cwd" || exit 0
+root=$ROOT
 file="$root/.ultron/project.md"
 
 emit() {
@@ -89,9 +92,10 @@ status_line() {
   [ "${ULTRON_STATUS:-on}" = off ] && return 0
 
   local branch dirty=0 ahead=0 base='' b parts='' label drafts proposed next=''
-  branch=$(git -C "$root" symbolic-ref --short -q HEAD 2>/dev/null)
-  # .ultron/ edits are artifacts, not code work in progress
-  dirty=$(GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | wc -l | tr -d ' ')
+  branch=$(sgit -C "$root" symbolic-ref --short -q HEAD 2>/dev/null)
+  # .ultron/ edits are artifacts, not code work in progress. --no-renames: finding renames can need
+  # objects that a partial clone does not have, and status then fails.
+  dirty=$(GIT_OPTIONAL_LOCKS=0 sgit -C "$root" status --porcelain --no-renames -- . ':(exclude).ultron' 2>/dev/null | wc -l | tr -d ' ')
 
   case "$branch" in
     '') label='detached HEAD' ;;
@@ -100,8 +104,8 @@ status_line() {
       printf '%s' "$branch" | grep -Eq '^[A-Za-z0-9._/-]+$' || branch='(unusual name)'
       label="branch $branch"
       for b in origin/main origin/master main master; do
-        if git -C "$root" rev-parse --verify -q "$b" >/dev/null 2>&1; then
-          ahead=$(git -C "$root" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
+        if sgit -C "$root" rev-parse --verify -q "$b" >/dev/null 2>&1; then
+          ahead=$(sgit -C "$root" rev-list --count "$b..HEAD" 2>/dev/null || echo 0)
           base=$b # the ref actually compared, so a stale origin/main is visible
           break
         fi

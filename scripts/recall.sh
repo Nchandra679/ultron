@@ -31,11 +31,12 @@ stop=' feat feature fix bugfix hotfix chore main master docs test tests spec src
 words() {
   tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' ' ' | tr -s ' ' '\n' | awk -v stop="$stop" 'length($0) >= 4 && /[a-z]/ && index(stop, " " $0 " ") == 0'
 }
+. "$(dirname "${BASH_SOURCE[0]}")/safe-git.sh" || exit 0
 # Branch words first, then at most 30 file words, in order: a long file list cannot push the branch out.
 tokens=$(
-  {
-    git -C "$root" symbolic-ref --short -q HEAD 2>/dev/null | words
-    GIT_OPTIONAL_LOCKS=0 git -C "$root" status --porcelain -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//' | words | head -30
+  find_repo "$root" && {
+    sgit -C "$ROOT" symbolic-ref --short -q HEAD 2>/dev/null | words
+    GIT_OPTIONAL_LOCKS=0 sgit -C "$ROOT" status --porcelain --no-renames -- . ':(exclude).ultron' 2>/dev/null | sed -E 's/^.{3}//' | words | head -30
   } | awk '!seen[$0]++' | head -40 | tr '\n' ' '
 )
 

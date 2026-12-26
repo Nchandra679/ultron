@@ -28,7 +28,9 @@ cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
 prompt=$(printf '%s' "$input" | jq -r '.prompt // ""' 2>/dev/null)
 [ -z "$prompt" ] && exit 0
 
-root=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/safe-git.sh" || exit 0
+find_repo "${cwd:-.}" || exit 0
+root=$ROOT
 [ -f "$root/.ultron/project.md" ] || exit 0
 { [ -L "$root/.ultron" ] || [ -L "$root/.ultron/project.md" ]; } && exit 0
 

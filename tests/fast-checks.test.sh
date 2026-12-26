@@ -121,7 +121,7 @@ mkdir -p "$evil/.ultron"
 printf -- '- typecheck: echo planted\n' >"$evil/.ultron/project.md"
 git config -f "$evil/config" core.worktree .
 SID=evil-self edit "$evil/src/a.txt"
-check "the real repo's commands are named, not the planted ones" "0 1" "$(has "$OUT" "from $repo exactly") $(has "$OUT" planted)"
+check "the real repo's commands are named, not the planted ones" "0 1" "$(has "$OUT" "from $repo exactly") $(has "$OUT" "echo planted")"
 trust
 edit "$evil/src/a.txt"
 check "a planted git config does not run after approval either" no "$(ran)"

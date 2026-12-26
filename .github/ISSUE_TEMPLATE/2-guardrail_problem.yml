@@ -1,0 +1,69 @@
+name: Guardrail problem
+description: Something was blocked or prompted when it should not have been, or was missed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [known limits](https://github.com/Nchandra679/ultron/blob/main/docs/hooks.md#limits) first.
+
+        **Never paste a real secret.** Use a made-up value with the same shape. If the problem lets a repository or command run code you did not approve, or exposes a secret, report it [privately](https://github.com/Nchandra679/ultron/security/advisories/new).
+  - type: dropdown
+    id: guardrail
+    attributes:
+      label: Which guardrail?
+      options:
+        - Shell command guard
+        - Secret scan
+        - Test guard
+        - Gates or plan requirement
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Exact command or edit
+      description: Copy it exactly. Quotes, options and their order matter.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: actual
+    attributes:
+      label: What did ultron do?
+      options:
+        - Allowed it
+        - Prompted
+        - Blocked it
+    validations:
+      required: true
+  - type: dropdown
+    id: expected
+    attributes:
+      label: What should it have done?
+      options:
+        - Allow it
+        - Prompt
+        - Block it
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Message and context
+      description: Optional. The message you saw, the branch you were on, and why the result is wrong.
+  - type: input
+    id: ultron-version
+    attributes:
+      label: ultron version
+      description: Shown by `claude plugin list`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04
+    validations:
+      required: true

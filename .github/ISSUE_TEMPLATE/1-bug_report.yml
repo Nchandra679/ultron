@@ -1,0 +1,53 @@
+name: Bug report
+description: A command, skill, hook or the installer does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [Troubleshooting](https://github.com/Nchandra679/ultron/blob/main/docs/troubleshooting.md) first. If a guardrail allowed, prompted or blocked the wrong thing, use the **Guardrail problem** form instead.
+
+        Report vulnerabilities [privately](https://github.com/Nchandra679/ultron/security/advisories/new), not here. Leave out real secrets and private code.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead, and any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. In a repo with ...
+        2. Run /ultron:...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: ultron-version
+    attributes:
+      label: ultron version
+      description: Shown by `claude plugin list`.
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: Shown by `claude --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant configuration
+      description: Optional. Parts of `.ultron/project.md`, or any `ULTRON_` or `HARNESS_HOOK_PROFILE` variables you set.

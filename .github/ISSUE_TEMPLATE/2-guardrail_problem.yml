@@ -1,0 +1,80 @@
+name: Guardrail problem
+description: Something was blocked or prompted when it should not have been, or was missed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [known limits](https://github.com/Nchandra679/ultron/blob/main/docs/hooks.md#limits) first.
+
+        **Never paste a real secret.** Use a made-up value with the same shape.
+
+        A command or secret that a guardrail simply missed belongs here. If ultron's own scripts can be made to run code you did not approve, or ultron itself exposes a secret, report it [privately](https://github.com/Nchandra679/ultron/security/advisories/new). If you are not sure, report it privately; the [security policy](https://github.com/Nchandra679/ultron/blob/main/SECURITY.md) explains the difference.
+  - type: dropdown
+    id: guardrail
+    attributes:
+      label: Which guardrail?
+      options:
+        - Shell command guard
+        - Secret scan
+        - Test guard
+        - Gates or plan requirement
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Exact command or edit
+      description: Copy it exactly, but replace any secret or private detail with a made-up value of the same shape. Quotes, options and their order matter. If there was no single command or edit, say what Claude was doing.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: actual
+    attributes:
+      label: What did ultron do?
+      options:
+        - Allowed it
+        - Prompted
+        - Blocked it
+        - Something else (explain below)
+    validations:
+      required: true
+  - type: dropdown
+    id: expected
+    attributes:
+      label: What should it have done?
+      options:
+        - Allow it
+        - Prompt
+        - Block it
+        - Something else (explain below)
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Message and context
+      description: The message you saw, your Claude Code permission mode, the branch you were on, and why the result is wrong. Leave out secrets and private code.
+  - type: input
+    id: ultron-version
+    attributes:
+      label: ultron version
+      description: Shown by `claude plugin list`.
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: Shown by `claude --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04
+    validations:
+      required: true
